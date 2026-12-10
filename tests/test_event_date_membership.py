@@ -68,7 +68,6 @@ def test_absent_event_date_refused_with_inputs_and_report_preserved(demo, event_
 @pytest.mark.parametrize("empty", [False, True], ids=["dividend_and_split", "empty"])
 def test_supplied_events_preserve_prices_and_all_held_returns(demo, monkeypatch, empty):
     module, run, prices, kwargs = demo
-    # Repeated dates permit a dividend and split on the same source row.
     events = pd.DataFrame(
         {"dividend": [2.0, 0.0, 3.0], "split_factor": [1.0, 4.0, 0.5]},
         index=pd.DatetimeIndex([prices.index[0], prices.index[0], prices.index[-1]]),

@@ -1,26 +1,3 @@
-"""Terminal evidence tooling for M4.7 delisting candidates (plan section 3, Decision D7).
-
-``template`` writes one row per permanent ID whose resolved intervals include a
-``delisting_candidate``; people curate ``terminal/terminal_evidence.csv`` from
-public documents; ``validate`` applies the section 3.6 refusal codes and
-computes each accepted row's terminal return; ``project`` writes exactly the
-seven engine fields for the accepted rows. Rows that fail stay ``unresolved``
-and enter the unresolved set ``U`` of the common support; nothing is filled
-(R4, R6). Values are read from discovery partitions only; a candidate whose
-settlement row lies at or before the first discovery row is
-``deferred_holdout`` and no value of it is read.
-
-Registration v3 (M4.8 plan 3.1-3.6) passes the discovery segments: a candidate
-is in scope when its settlement row ``s`` satisfies
-``first_reset_row < s <= last_book_row`` for a segment, ``deferred_holdout``
-narrows to the seal window, and every other row is
-``outside_discovery_holding_windows``. Schema v3 adds the accession, terms
-availability, payment timing, and second-check columns, and ``validate`` runs a
-terms pass and a projection pass with the four timing bounds.
-
-Run as ``python -m research.m4_7_terminal_evidence {template,validate,project} --snapshot-id <ID>``.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -97,7 +74,6 @@ V3_LABELS = ("stock_consideration_converted_at_completion_close_v1", "terms_know
 
 
 def snapshot_segments(snapshot: Snapshot, calendar: pd.DatetimeIndex) -> tuple[Any, ...] | None:
-    """Rule v2: ``discovery_segments`` from the build manifest's ``d0_pre``; rule v1: ``None`` (one discovery side)."""
     if snapshot.partition_rule != PARTITION_RULE_V2:
         return None
     d0_pre = read_derived_json(snapshot.root, BUILD_MANIFEST).get("d0_pre")
@@ -121,11 +97,6 @@ def _read_csv(path: Path) -> pd.DataFrame:
 
 
 def event_scope(settlement: int, segments: tuple[Any, ...], seal_rows: tuple[int, int]) -> tuple[str, Any]:
-    """M4.8 plan 3.1: ``(scope, segment)`` of a settlement row on the full calendar.
-
-    ``segments`` carry ``first_reset_row`` and ``last_book_row``; ``seal_rows``
-    is ``(row(holdout_start), row(holdout_end))``.
-    """
     for segment in segments:
         if segment.first_reset_row < settlement <= segment.last_book_row:
             return IN_SCOPE, segment
@@ -152,12 +123,6 @@ def _seal_rows(calendar: pd.DatetimeIndex, holdout_start: date, i_h: int) -> tup
 def write_template(
     snapshot_dir: Path | str, *, segments: tuple[Any, ...] | None = None, holdout_start: date | None = None,
 ) -> pd.DataFrame:
-    """One template row per candidate permanent ID (plan 3.1).
-
-    Without ``segments`` a row is ``deferred_holdout`` when ``S <= i_H``; with
-    them (schema v3) it carries its M4.8 scope class and the v3 columns. A rule
-    v2 snapshot supplies its own segments and ``holdout_start``.
-    """
     snapshot, calendar, i_h, master, inputs = _load(snapshot_dir)
     if segments is None:
         segments, holdout_start = snapshot_segments(snapshot, calendar), snapshot.holdout_start
@@ -188,11 +153,6 @@ def validate(
     snapshot_dir: Path | str, *, segments: tuple[Any, ...] | None = None, holdout_start: date | None = None,
     second_check_seed: int = SECOND_CHECK_SEED,
 ) -> dict[str, Any]:
-    """Apply the section 3.6 codes to the curated table and write the validation report.
-
-    With ``segments``, or on a rule v2 snapshot, the schema v3 two-pass
-    validation of M4.8 plan 3.6 runs instead (``validate_v3``).
-    """
     if segments is None:
         opened = Snapshot.open(snapshot_dir)
         if opened.partition_rule == PARTITION_RULE_V2:
@@ -287,13 +247,6 @@ def _blank_or_zero(text: str) -> bool:
 
 
 def _consideration_fault(kind: str, row: dict[str, Any], cash: float | None, ratio: float | None, acquirer: str) -> str | None:
-    """Required and forbidden term fields by consideration type (plan 3.2, 3.3).
-
-    A missing required component is ``evidence_incomplete``; a populated field
-    that the type's registered formula does not use is
-    ``evidence_incomplete:contradictory_consideration_fields``, so an unused
-    field can never change a payoff or disagree with its basis label.
-    """
     stock_terms = ratio is not None and ratio > 0 and bool(acquirer)
     if kind == "cash":
         if cash is None or cash < 0:
@@ -397,16 +350,6 @@ def validate_v3(
     snapshot_dir: Path | str, *, segments: tuple[Any, ...], holdout_start: date,
     second_check_seed: int = SECOND_CHECK_SEED,
 ) -> dict[str, Any]:
-    """Schema v3 two-pass validation (M4.8 plan 3.1-3.6); writes the validation report.
-
-    Every in-scope curated row runs the terms pass (the carried checks and the
-    v3 schema rules, without the four timing bounds) and, when terms-valid, the
-    projection pass with the timing bounds, since ``terminal_claim_v1`` is not
-    built. Rows whose only failures are timing bounds keep ``terms_pass =
-    terms_valid`` and list ``timing_failures``; ``common_support.claim_demand``
-    counts those that are residual. Values are read from the side of the
-    settlement row's segment only.
-    """
     snapshot, calendar, i_h, master, inputs = _load(snapshot_dir)
     if holdout_start is None:
         raise SnapshotRefusal("terminal_evidence_invalid", "schema v3 validation needs holdout_start")
@@ -469,7 +412,6 @@ def _count(rows: list[dict[str, Any]], key) -> dict[str, int]:
 
 
 def _lag_bucket(days: int) -> str:
-    """The approved public day-lag buckets (``research/m4_7_coverage_census.DAY_LAG_BUCKETS``)."""
     return next(label for bound, label in ((0, "0"), (1, "1"), (5, "2-5"), (20, "6-20"), (60, "21-60")) if days <= bound) \
         if days <= 60 else ">60"
 
@@ -485,7 +427,6 @@ def _result_v3(row: dict[str, Any], status: str, reason: str | None, segment: An
 
 
 def _second_check_sample(results: list[dict[str, Any]], seed: int) -> dict[str, Any]:
-    """Plan 3.5: a seeded 20 percent sample of in-scope curated rows plus the mandatory re-derivations."""
     curated = sorted(r["event_id"] for r in results if r["scope"] == IN_SCOPE and r["validation_reason"] not in (
         "curation_unresolved", "reference_not_last_bar"))
     count = math.ceil(SECOND_CHECK_FRACTION * len(curated))
@@ -501,11 +442,6 @@ def _second_check_sample(results: list[dict[str, Any]], seed: int) -> dict[str, 
 
 
 def terminal_summary(report: dict[str, Any], residual_count: int, claim: dict[str, Any]) -> dict[str, Any]:
-    """The census v3 ``terminal_summary`` (plan 3.7, 4.6): counts only, in the approved public vocabulary.
-
-    ``research.m4_7_coverage_census.aggregate_terminal_summary`` validates the
-    result; every key below comes from its declared vocabulary.
-    """
     rows = report["rows"]
     in_scope = [r for r in rows if r["scope"] == IN_SCOPE]
     curated = [r for r in in_scope if r["validation_reason"] not in ("curation_unresolved", "reference_not_last_bar")]
@@ -528,18 +464,10 @@ def terminal_summary(report: dict[str, Any], residual_count: int, claim: dict[st
 
 
 def _read(snapshot: Snapshot, table: str, code: str, side: str | None) -> pd.DataFrame | None:
-    """A discovery read confined to one side (SL-1); ``side`` is ``None`` for a one-side rule v1 snapshot."""
     return snapshot.read_discovery(table, code, side or "discovery")
 
 
 def _v3_schema_fault(kind: str, row: dict[str, Any], announced: date) -> tuple[str, str | None] | None:
-    """Plan 3.3 required fields: ``(reason, detail)``; a blank field never defaults to another value.
-
-    A missing required field is ``evidence_incomplete:<field>_missing``; a present
-    but unusable value is the carried ``evidence_incomplete`` with its detail kept
-    in the private report, so every published reason stays in the approved
-    vocabulary (``research/m4_7_coverage_census.TERMINAL_REASONS``).
-    """
     if not row["source_accession"].strip():
         return "evidence_incomplete:source_accession_missing", None
     if not row["terms_known_at"].strip():
@@ -572,7 +500,6 @@ def _validate_row_v3(
     snapshot: Snapshot, calendar: pd.DatetimeIndex, masters: dict[str, dict[str, Any]],
     row: dict[str, Any], last_bar: int, segment: Any,
 ) -> dict[str, Any]:
-    """Terms pass, then the projection pass with the four timing bounds (plan 3.4, 3.6)."""
     kind, side = row["consideration_type"], segment.side
     code = masters[row["permanent_id"]]["vendor_code"]
     announced, completed = parse_strict_date(row["announcement_date"]), parse_strict_date(row["completion_date"])
@@ -697,7 +624,6 @@ def _lag_distribution(results: list[dict[str, Any]]) -> dict[str, dict[str, int]
 
 
 def engine_events_bytes(report_bytes: bytes) -> bytes:
-    """The projection of a validation report: a digest header line, then the seven engine fields of accepted rows."""
     report = json.loads(report_bytes)
     rows = [{field: r[field] for field in ENGINE_FIELDS} for r in report["rows"] if r["status"] == "accepted"]
     header = f"{EVENTS_HEADER}{sha256_bytes(report_bytes)}\n".encode("utf-8")
@@ -705,7 +631,6 @@ def engine_events_bytes(report_bytes: bytes) -> bytes:
 
 
 def current_validation(snapshot: Snapshot) -> tuple[bytes, str]:
-    """The validation report's bytes, refused unless it matches the current manifest and curated evidence (S7)."""
     path = snapshot.root / VALIDATION
     if not path.is_file():
         raise SnapshotRefusal("derived_artifact_missing", VALIDATION)
@@ -719,11 +644,6 @@ def current_validation(snapshot: Snapshot) -> tuple[bytes, str]:
 
 
 def require_current_terminal(snapshot: Snapshot) -> tuple[dict[str, Any], str]:
-    """Refuse unless the engine event table is exactly the projection of the current validation report.
-
-    Consumers call this before building masks, support, or census metrics, so
-    an event the current validation no longer accepts can never settle an asset.
-    """
     report_bytes, inputs = current_validation(snapshot)
     events = snapshot.root / ENGINE_EVENTS
     if not events.is_file():
@@ -734,7 +654,6 @@ def require_current_terminal(snapshot: Snapshot) -> tuple[dict[str, Any], str]:
 
 
 def project(snapshot_dir: Path | str) -> pd.DataFrame:
-    """Write the seven engine fields for every accepted row of the current validation report (plan 3.5)."""
     snapshot = Snapshot.open(snapshot_dir)
     report_bytes, _ = current_validation(snapshot)
     payload = engine_events_bytes(report_bytes)
@@ -743,7 +662,6 @@ def project(snapshot_dir: Path | str) -> pd.DataFrame:
 
 
 def read_engine_events(snapshot_dir: Path | str) -> pd.DataFrame:
-    """Parse the engine event table below its digest header line."""
     path = Path(snapshot_dir) / ENGINE_EVENTS
     if not path.is_file():
         raise SnapshotRefusal("derived_artifact_missing", ENGINE_EVENTS)

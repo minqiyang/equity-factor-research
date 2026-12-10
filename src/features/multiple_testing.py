@@ -1,5 +1,3 @@
-"""Observed-family corrections and explicitly conditional return diagnostics."""
-
 from __future__ import annotations
 
 import math
@@ -128,11 +126,6 @@ def sharpe_haircut(
     observed_sharpe: float, *, n_observations: int,
     adjusted_pvalue: float, periods_per_year: int = 252,
 ) -> dict[str, float]:
-    """Invert an adjusted two-sided IID p-value into signed Sharpe magnitude.
-
-    This is an observed-family IID sensitivity. Harvey-Liu empirical-population
-    calibration requires additional distribution and dependence assumptions.
-    """
     count = _count(n_observations, minimum=3, name="n_observations")
     annualization = _count(periods_per_year, minimum=1, name="periods_per_year")
     for name, value in (("observed_sharpe", observed_sharpe), ("adjusted_pvalue", adjusted_pvalue)):

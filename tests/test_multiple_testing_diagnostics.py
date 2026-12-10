@@ -1,5 +1,3 @@
-"""Run-family retention and integration boundary checks using synthetic books."""
-
 from copy import deepcopy
 import json
 from types import SimpleNamespace

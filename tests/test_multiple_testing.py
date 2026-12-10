@@ -1,5 +1,3 @@
-"""Numerical and boundary oracles for observed-family inference."""
-
 import json
 import math
 

@@ -40,14 +40,11 @@ SEAL_FILE = "holdout_seal_v1.json"
 SEAL_CARRY_FILE = "holdout_seal_v2.json"
 SEAL_CARRY_SCHEMA_VERSION = "m4_8_holdout_seal_carry_v2"
 SEAL_CARRY_RULE = "carried_forward_sealed_window_v1"
-# Plan 2.2: the carry record binds these three hashes. The first two docs files
-# are committed; the prospective file lives in the private real_v1 snapshot.
 SEAL_V1_DOCS_PATH = "docs/preregistrations/m4_7_holdout_seal_v1.json"
 SEAL_V1_DOCS_SHA256 = "b7f9380fa5f128c65966a2984f2a81b635b3f3777f32878270fc977a93bff506"
 SEAL_V1_PROSPECTIVE_SHA256 = "93ce6e5ad003927dbf7f1521c26aca6a17844cb3061a44f7885a5584612e9882"
 SEAL_V1_CONFIRMATION_V2_PATH = "docs/preregistrations/m4_7_holdout_seal_v1_confirmation_v2.json"
 SEAL_V1_CONFIRMATION_V2_SHA256 = "8e9e7b0267d689d9bef22ef681aac3b18230373724fe3f0f6cf4e6fa209388ae"
-# The window those bytes hold; every carry record read must restate it (a forged window refuses).
 SEAL_V1_WINDOW = {"holdout_start": "2019-07-31", "holdout_end_exclusive": "2020-07-31",
                   "calendar_source": "SPY.US_eod_dates_v1"}
 PARTITION_RULE_V1 = "holdout_before_holdout_end_partition_v1"
@@ -98,16 +95,12 @@ _ENTRY_FIELDS = ("Code", "Name", "StartDate", "EndDate", "IsActiveNow", "IsDelis
 
 
 class SnapshotRefusal(RuntimeError):
-    """A typed refusal of a snapshot operation; ``code`` is the typed reason."""
-
     def __init__(self, code: str, detail: str = "") -> None:
         self.code = code
         super().__init__(f"{code}: {detail}" if detail else code)
 
 
 def parse_strict_date(value: Any) -> date | None:
-    """Return the date for a strict ``YYYY-MM-DD`` string, else ``None``."""
-
     if not isinstance(value, str) or not _STRICT_DATE.match(value):
         return None
     try:
@@ -117,14 +110,10 @@ def parse_strict_date(value: Any) -> date | None:
 
 
 def partition_of(day: date, holdout_end: date) -> str:
-    """Rule v1: rows dated before ``holdout_end`` are holdout; the rest are discovery."""
-
     return "holdout" if day < holdout_end else "discovery"
 
 
 def side_of(day: date, holdout_start: date, holdout_end: date) -> str:
-    """Rule v2 (plan 2.2): ``holdout`` inside the seal window, else the discovery side file."""
-
     if day < holdout_start:
         return "discovery_pre"
     return "holdout" if day < holdout_end else "discovery_post"
@@ -132,8 +121,6 @@ def side_of(day: date, holdout_start: date, holdout_end: date) -> str:
 
 @dataclass(frozen=True)
 class PartitionWindow:
-    """The seal window a snapshot partitions on, and the rule that reads it."""
-
     rule: str
     holdout_start: date
     holdout_end: date
@@ -151,14 +138,10 @@ class PartitionWindow:
 
 
 def rule_partitions(rule: str) -> tuple[str, ...]:
-    """Partition file roles per rule: one discovery file under v1, two side files under v2."""
-
     return ("discovery", "holdout") if rule == PARTITION_RULE_V1 else (*SIDES, "holdout")
 
 
 def declared_partition_rule(manifest: dict[str, Any]) -> str:
-    """The manifest's declared rule; a snapshot that declares none uses rule v1 (plan 2.2)."""
-
     rule = manifest.get("snapshot", {}).get("partition_rule", PARTITION_RULE_V1)
     if rule not in (PARTITION_RULE_V1, PARTITION_RULE_V2):
         raise SnapshotRefusal("partition_rule_unknown", str(rule))
@@ -166,13 +149,6 @@ def declared_partition_rule(manifest: dict[str, Any]) -> str:
 
 
 def read_partition_window(snapshot_dir: Path, manifest: dict[str, Any] | None = None) -> PartitionWindow:
-    """Dispatch on the seal file: the carry record selects rule v2, the v1 seal rule v1.
-
-    With ``manifest``, the manifest's declared rule must agree with the seal
-    (``partition_rule_mismatch``); downstream readers pass it, the partitioner
-    records the declaration before it partitions.
-    """
-
     root = Path(snapshot_dir)
     if (root / SEAL_CARRY_FILE).is_file() and (root / SEAL_FILE).is_file():
         raise SnapshotRefusal("holdout_seal_ambiguous", f"{SEAL_FILE} and {SEAL_CARRY_FILE}")
@@ -204,8 +180,6 @@ def read_manifest(snapshot_dir: Path) -> dict[str, Any]:
 
 
 def authorized_records(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Map every manifest-authorized relative path to its ``{path, sha256}`` record."""
-
     records: dict[str, dict[str, Any]] = {}
     for record in manifest.get("files", {}).values():
         records[record["path"]] = record
@@ -220,12 +194,6 @@ def read_authorized_bytes(
     relative_path: str,
     manifest: dict[str, Any] | None = None,
 ) -> bytes:
-    """Read a retrieval artifact only through its manifest role, hash first.
-
-    A path no role names refuses ``artifact_not_authorized``; bytes that differ
-    from the recorded SHA-256 refuse ``artifact_hash_mismatch``.
-    """
-
     manifest = read_manifest(snapshot_dir) if manifest is None else manifest
     record = authorized_records(manifest).get(relative_path)
     if record is None:
@@ -247,8 +215,6 @@ def read_authorized_parquet(
 
 
 def read_seal(snapshot_dir: Path) -> dict[str, Any]:
-    """Return the seal record; refuse when no well-formed seal exists."""
-
     path = Path(snapshot_dir) / SEAL_FILE
     if not path.is_file():
         raise SnapshotRefusal("holdout_seal_missing", SEAL_FILE)
@@ -262,8 +228,6 @@ def read_seal(snapshot_dir: Path) -> dict[str, Any]:
 
 
 def read_holdout_end(snapshot_dir: Path) -> date:
-    """Return the sealed ``holdout_end_exclusive``; refuse when no seal exists."""
-
     return date.fromisoformat(read_seal(snapshot_dir)["holdout_end_exclusive"])
 
 
@@ -276,13 +240,6 @@ def build_seal_carry_record(
     authorization_reference: str,
     private_prospective_bytes: bytes | None = None,
 ) -> dict[str, Any]:
-    """Plan 2.2: the carry record for a rule v2 snapshot, verified against the three bound hashes.
-
-    The window, calendar source, and prior exposures come from the seal v1
-    bytes and from nothing else. A docs file or a present private prospective
-    file with another hash refuses ``seal_carry_source_mismatch``.
-    """
-
     checks = (("seal_v1_docs", seal_v1_bytes, SEAL_V1_DOCS_SHA256),
               ("seal_v1_confirmation_v2", confirmation_v2_bytes, SEAL_V1_CONFIRMATION_V2_SHA256))
     if private_prospective_bytes is not None:
@@ -345,8 +302,6 @@ def write_seal_carry(
     authorization_reference: str,
     private_prospective_path: Path | None = None,
 ) -> tuple[dict[str, Any], str]:
-    """Write ``holdout_seal_v2.json`` into a snapshot; return the record and its SHA-256."""
-
     snapshot_dir = Path(snapshot_dir)
     target = snapshot_dir / SEAL_CARRY_FILE
     if target.exists():
@@ -367,8 +322,6 @@ def write_seal_carry(
 
 
 def read_seal_carry(snapshot_dir: Path) -> dict[str, Any]:
-    """Return the carry record; refuse a record that is not a well-formed carried seal."""
-
     path = Path(snapshot_dir) / SEAL_CARRY_FILE
     if not path.is_file():
         raise SnapshotRefusal("holdout_seal_missing", SEAL_CARRY_FILE)
@@ -389,8 +342,6 @@ def read_seal_carry(snapshot_dir: Path) -> dict[str, Any]:
 
 
 def refuse_carried_window_recompute(snapshot_dir: Path) -> None:
-    """Plan 2.2: a count-based window derivation on a carried seal refuses ``seal_window_recompute_forbidden``."""
-
     if (Path(snapshot_dir) / SEAL_CARRY_FILE).exists():
         raise SnapshotRefusal("seal_window_recompute_forbidden", f"{SEAL_CARRY_FILE} declares {SEAL_CARRY_RULE}")
 
@@ -451,12 +402,6 @@ def parse_membership_entries(
     frame: pd.DataFrame,
     components_retrieved_utc_date: date,
 ) -> tuple[list[tuple[str, date, date | None]], dict[str, int]]:
-    """Apply the shared entry rule (plan 1.4 step 1, 1.6 step 2, C75, C87).
-
-    Returns the retained ``(code, start_date, end_date_or_open)`` triples in
-    raw-table order and the count per typed outcome.
-    """
-
     records = classify_membership_entries(frame, components_retrieved_utc_date)
     counts = {"raw_entries": int(len(frame))}
     for outcome in ("entry_missing_field", "entry_unparseable_date", "degenerate_interval",
@@ -470,8 +415,6 @@ def monthly_raw_counts(
     entries: list[tuple[str, date, date | None]],
     last_day: date,
 ) -> list[tuple[date, int]]:
-    """``n_raw(m)`` for every calendar month-end from the earliest start to ``last_day``."""
-
     if not entries:
         return []
     first = min(start for _, start, _ in entries)
@@ -491,13 +434,6 @@ def monthly_raw_counts(
 
 
 def coverage_start(counts: list[tuple[date, int]], tolerance: int) -> date | None:
-    """Earliest in-band month-end whose tail meets the tolerant band rule.
-
-    Over the month-ends from ``m*`` on, at most ``tolerance`` lie outside
-    ``BAND``, no two of them are adjacent, and none lies outside ``HARD_BAND``.
-    ``m*`` itself is in band. ``tolerance = 0`` is the strict sensitivity.
-    """
-
     for start in range(len(counts)):
         if not _in_band(counts[start][1]):
             continue
@@ -519,8 +455,6 @@ def derive_holdout_window(
     components_retrieved_utc_date: date,
     rule_version: str = SEAL_RULE_VERSION,
 ) -> dict[str, Any]:
-    """Derive the holdout window under ``rule_version``; refuse a window ending after its cap."""
-
     entries, entry_counts = parse_membership_entries(frame, components_retrieved_utc_date)
     counts = monthly_raw_counts(entries, components_retrieved_utc_date)
     tolerant = coverage_start(counts, TOLERANCE_EXCEPTIONS)
@@ -554,8 +488,6 @@ def build_prospective_seal(
     rule_version: str = SEAL_RULE_VERSION,
     calendar_source: str = DEFAULT_CALENDAR_SOURCE,
 ) -> dict[str, Any]:
-    """Assemble the plan 5.4 seal record with ``confirmation.status = pending``."""
-
     return {
         "schema_version": SEAL_SCHEMA_VERSION,
         "rule_version": rule_version,
@@ -656,12 +588,6 @@ def write_prospective_seal(
     rule_version: str = SEAL_RULE_VERSION,
     calendar_source: str = DEFAULT_CALENDAR_SOURCE,
 ) -> tuple[dict[str, Any], str]:
-    """Derive and write ``holdout_seal_v1.json``; return the record and its SHA-256.
-
-    Reads exactly ``manifest.json`` and the manifest-authorized membership
-    file (S5, S7). The returned hash is ``seal_prospective_sha256``.
-    """
-
     snapshot_dir = Path(snapshot_dir)
     refuse_carried_window_recompute(snapshot_dir)
     target = snapshot_dir / SEAL_FILE

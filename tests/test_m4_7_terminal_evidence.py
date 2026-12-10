@@ -1,10 +1,3 @@
-"""M4.7 stage a-2 terminal evidence oracles (plan section 3; T-TERM-1..11 validator and projection parts).
-
-The engine parts of T-TERM-1, 2, and 4 are a-0 oracles in
-``tests/test_pit_universe_delisting.py`` and ``tests/test_m4_7_engine_bases.py``;
-here the projected events run through both merged engines.
-"""
-
 from __future__ import annotations
 
 import json
@@ -49,7 +42,6 @@ def target(last, price, **extra):
 
 
 def terminal_snapshot(tmp_path, monkeypatch, name, targets, acquirers=None, *, acquirer_only=(), hook=None):
-    """Targets are open-interval members whose bars stop at ``last``; acquirers trade on every row."""
     harness = Harness(tmp_path, monkeypatch, snapshot_id=name)
     vendor = harness.vendor
     vendor.code("SPY.US", bars(rows(0, N)))
@@ -114,7 +106,6 @@ def results(report):
     return {row["permanent_id"].split(".")[0]: row for row in report["rows"]}
 
 
-# The shared deal fixture of T-TERM-1, 2, 3, 7, 8.
 L_CASH, L_STK0, L_STK1, L_MIX0, L_MIX1, L_WORT = (I_H + 300 + 20 * k for k in range(6))
 DEALS = {
     "CSH": target(L_CASH, 24.0), "STK0": target(L_STK0, 45.0), "STK1": target(L_STK1, 45.0),
@@ -476,14 +467,10 @@ def test_t_term_11_holdout_boundary_deferral(tmp_path, monkeypatch):
     assert refused.value.code == "holdout_terms_forbidden"
 
 
-# ---------------------------------------------------------------- attempt 2 remediation (AUDIT1-M47A2-M1, M2; AUDIT2 A2-01, A2-04, A2-05)
-
-
 CONTRADICTORY = "evidence_incomplete:contradictory_consideration_fields"
 
 
 def test_consideration_fields_are_dispatched_strictly_by_type(tmp_path, monkeypatch):
-    """A-M1/A2-04: unused term fields are refused; each type uses only its registered formula."""
     names = ["STKC", "STKZ", "CSHR", "CSHA", "MIXZ", "MIXN", "MIXE", "WRTC", "M2S", "CSHP", "MIXP"]
     lasts = {name: I_H + 300 + 6 * k for k, name in enumerate(names)}
     targets = {name: target(last, 45.0) for name, last in lasts.items()}
@@ -523,7 +510,6 @@ def test_consideration_fields_are_dispatched_strictly_by_type(tmp_path, monkeypa
 
 
 def test_valuation_row_is_never_indexed_past_the_calendar_end(tmp_path, monkeypatch):
-    """A2-05: deals completing after the last calendar row validate without an ``IndexError``."""
     last = N - 2
     targets = {name: target(last, 40.0) for name in ("CEND", "WEND", "SEND")}
     snap = terminal_snapshot(tmp_path, monkeypatch, "calendar_end", targets, {"ACQ": {}})
@@ -557,7 +543,6 @@ def refused(callable_, *args):
 
 
 def test_engine_events_must_be_the_projection_of_the_current_validation(deals, tmp_path):
-    """A-M2/A2-01: support and census refuse a stale projection or a validation older than the evidence."""
     from research.m4_7_common_support import write_support_files
     from research.m4_7_coverage_census import run_census
 

@@ -25,8 +25,6 @@ def require_complete_price_bars(
     expected_assets: int | None = None,
     name: str = "prices",
 ) -> pd.DataFrame:
-    """Return a validated price panel with complete strictly positive bars."""
-
     panel = validate_panel_data(prices, name=name)
     _require_expected_shape(
         panel,
@@ -54,8 +52,6 @@ def require_positive_volume_bars(
     prices: pd.DataFrame | None = None,
     name: str = "volume",
 ) -> pd.DataFrame:
-    """Return a validated volume panel with complete strictly positive bars."""
-
     panel = validate_panel_data(volume, name=name)
     if prices is not None:
         price_panel = validate_panel_data(prices, name="prices")

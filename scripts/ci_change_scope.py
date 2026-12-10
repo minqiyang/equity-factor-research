@@ -1,12 +1,3 @@
-"""Classify the files that a pull request changes as `docs-only` or `full`.
-
-Read changed paths from standard input, one path on each line, and print the
-scope. The scope is `docs-only` only when the list is not empty and each path is
-a top-level project document, a file under assets/, or a Markdown file under
-docs/ outside docs/preregistrations/. Any other path gives `full`. CI runs the
-whole suite for `full` and skips the tests marked `slow` for `docs-only`.
-"""
-
 from __future__ import annotations
 
 import re

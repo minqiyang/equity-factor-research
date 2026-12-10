@@ -1,5 +1,3 @@
-"""Retained baseline stress oracle: exact Pearson, bounded Rank IC only."""
-
 import json
 from pathlib import Path
 

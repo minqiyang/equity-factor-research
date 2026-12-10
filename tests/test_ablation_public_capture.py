@@ -1,5 +1,3 @@
-"""Baseline-passing public-boundary regression plus fresh-process baseline oracle."""
-
 import json
 from pathlib import Path
 

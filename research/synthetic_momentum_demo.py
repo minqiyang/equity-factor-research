@@ -1,12 +1,3 @@
-"""Legacy synthetic-data 12-1 momentum research diagnostic.
-
-This script remains available as a legacy diagnostic. The official Demo v0
-command is ``python -m research.demo_v0``.
-
-The generated results are synthetic diagnostics only and must not be
-interpreted as evidence of real-world strategy profitability.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -35,8 +26,6 @@ DEFAULT_EXPERIMENT_LOG_PATH = PROJECT_ROOT / "reports" / "experiment_logs" / "sy
 
 @dataclass(frozen=True)
 class SyntheticDemoConfig:
-    """Configuration for the deterministic synthetic momentum demo."""
-
     seed: int = 20260521
     asset_count: int = 20
     periods: int = 756
@@ -52,13 +41,6 @@ class SyntheticDemoConfig:
 
 
 def generate_synthetic_prices(config: SyntheticDemoConfig = SyntheticDemoConfig()) -> pd.DataFrame:
-    """Generate deterministic synthetic prices for a cross-sectional demo.
-
-    The model combines a shared market component, asset-specific noise, and
-    mild asset-level drift differences. It is intentionally simple and is not
-    calibrated to real equities.
-    """
-
     rng = np.random.default_rng(config.seed)
     dates = pd.bdate_range(config.start_date, periods=config.periods)
     tickers = [f"ASSET_{asset_id:02d}" for asset_id in range(1, config.asset_count + 1)]
@@ -74,8 +56,6 @@ def generate_synthetic_prices(config: SyntheticDemoConfig = SyntheticDemoConfig(
 
 
 def build_equal_weight_benchmark(prices: pd.DataFrame, *, starting_price: float = 100.0) -> pd.Series:
-    """Build a synthetic equal-weight universe benchmark price series."""
-
     daily_returns = prices.pct_change(fill_method=None).mean(axis=1).fillna(0.0)
     return (starting_price * (1.0 + daily_returns).cumprod()).rename("synthetic_equal_weight_benchmark")
 
@@ -86,8 +66,6 @@ def run_synthetic_momentum_demo(
     report_path: Path = DEFAULT_REPORT_PATH,
     experiment_log_path: Path | None = None,
 ) -> BacktestResult:
-    """Run the synthetic 12-1 momentum workflow and write a Markdown report."""
-
     if (
         isinstance(config.periods_per_year, bool)
         or not isinstance(config.periods_per_year, int)
@@ -164,8 +142,6 @@ def write_demo_experiment_log(
     prices: pd.DataFrame,
     result: BacktestResult,
 ) -> dict[str, object]:
-    """Write a deterministic JSON log for the synthetic momentum demo."""
-
     return write_experiment_log(
         log_path=log_path,
         experiment_id="synthetic-momentum-demo",
@@ -286,8 +262,6 @@ def write_report(
     prices: pd.DataFrame,
     result: BacktestResult,
 ) -> None:
-    """Write a concise synthetic-demo report to disk."""
-
     report_path.parent.mkdir(parents=True, exist_ok=True)
     metrics = result.metrics
 
@@ -400,8 +374,6 @@ def main(
     report_path: Path = DEFAULT_REPORT_PATH,
     experiment_log_path: Path | None = None,
 ) -> None:
-    """Run the synthetic momentum demo with default settings."""
-
     run_synthetic_momentum_demo(
         report_path=report_path,
         experiment_log_path=experiment_log_path,

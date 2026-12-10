@@ -1,8 +1,3 @@
-"""Synthetic tests for the Milestone 5.5 cap-weight and index-tilt engine (card m55-engine).
-
-Every panel is generated here; no test reads data or opens a network connection.
-"""
-
 from __future__ import annotations
 
 import math
@@ -24,10 +19,10 @@ END = pd.Timestamp("2001-08-31")
 ASSETS = [f"S{k:02d}.US#E1" for k in range(12)]
 SHARES = np.array([40, 20, 12, 8, 6, 5, 4, 3, 2.5, 2, 1.5, 1]) * 1e6
 START = pd.Timestamp("2000-06-30")
-LATE_ASSET = ASSETS[9]          # first close 100 rows before START: short history at the early rebalances
-FEW_ASSET = ASSETS[11]          # three of six signals missing: c = 0
-ME_ASSET = ASSETS[8]            # ME missing (stale_share_fact) in 2000-10
-STOP_ASSET = ASSETS[3]          # last close 2001-02-14; held, then disappears
+LATE_ASSET = ASSETS[9]
+FEW_ASSET = ASSETS[11]
+ME_ASSET = ASSETS[8]
+STOP_ASSET = ASSETS[3]
 STOP_DATE = pd.Timestamp("2001-02-15")
 FIELDS = list(tilt.DISAPPEARANCE_FIELDS)
 
@@ -76,8 +71,6 @@ def full_run() -> dict:
     return tilt.run_index_tilt(fixture(stop=True))
 
 
-# Constants -------------------------------------------------------------------------------
-
 def test_declared_constants() -> None:
     assert tilt.TIMING_CONTRACT == "after_close_signal_next_observed_close_v1"
     assert (tilt.TILT_STRENGTH, tilt.STOCK_CAP, tilt.TE_TARGET) == (0.5, 0.01, 0.02)
@@ -88,8 +81,6 @@ def test_declared_constants() -> None:
     assert tilt.COST_SCHEDULE == ((None, 5.0, 20.0), ("2001-04-01", 2.0, 8.0), ("2007-01-01", 1.0, 4.0))
     assert tilt.COST_SCALES == {"primary": 1.0, "sensitivity_2x": 2.0}
 
-
-# Future perturbation (R1) ------------------------------------------------------------------
 
 PERTURB_AT = pd.Timestamp("2001-01-31")
 
@@ -136,8 +127,6 @@ def test_inputs_at_row_r_minus_1_do_change_the_weight_at_row_r(built: dict, fiel
         assert not after["targets"]["tilt"].loc[PERTURB_AT].equals(built["targets"]["tilt"].loc[PERTURB_AT])
 
 
-# Cap, renormalization, and tracking error ---------------------------------------------------
-
 def test_every_rebalance_meets_the_cap_the_budget_and_the_te_limit(built: dict) -> None:
     returns = fixture().prices.pct_change(fill_method=None)
     for date in built["targets"]["tilt"].index:
@@ -179,11 +168,10 @@ def test_score_rules_and_counts() -> None:
     names = ["A", "B", "C", "D"]
     rows = {s: pd.Series([4.0, 3.0, 2.0, 1.0], index=names) for s in FAMILY_A_IDS}
     for s in FAMILY_A_IDS[:3]:
-        rows[s]["B"] = np.nan                      # B keeps three valid signals
-    rows[FAMILY_A_IDS[5]]["A"] = np.nan             # A keeps five
+        rows[s]["B"] = np.nan
+    rows[FAMILY_A_IDS[5]]["A"] = np.nan
     full = pd.Series([True, True, True, False], index=names)
     c, counts = tilt.composite_scores(rows, full)
-    # A: ranks among the valid values only; D has a short history.
     a = np.mean([1.0, 1.0, 1.0, 1.0, 1.0])
     assert c["A"] == pytest.approx(a)
     assert c["B"] == 0.0 and c["D"] == 0.0
@@ -196,19 +184,16 @@ def test_score_rules_and_counts() -> None:
 
 def test_fixture_counts_c_zero_cases(built: dict) -> None:
     table = built["rebalances"]
-    assert (table["c_zero_few_signals"] >= 1).all()            # FEW_ASSET at every rebalance
-    assert table["c_zero_short_history"].iloc[0] >= 1           # LATE_ASSET early on
+    assert (table["c_zero_few_signals"] >= 1).all()
+    assert table["c_zero_short_history"].iloc[0] >= 1
     assert table["c_zero_short_history"].iloc[-1] == 0
     assert built["counts"]["c_zero"] == int(table["c_zero"].sum())
 
-
-# Hand-computed examples ---------------------------------------------------------------------
 
 def test_hand_computed_cap_and_renormalize_loop() -> None:
     names = ["A", "B", "C", "D"]
     b = pd.Series([0.4, 0.3, 0.2, 0.1], index=names)
     c = pd.Series([1.0, -1.0, 0.5, 0.0], index=names)
-    # Identical returns for every stock: any zero-sum active vector has zero TE.
     window = pd.DataFrame(np.tile(np.resize([0.01, -0.01], 252)[:, None], 4), columns=names)
     w, info = tilt.tilt_weights(b, c, window, pd.Series(False, index=names))
     # Tilt (0.6, 0.15, 0.25, 0.1); cap (0.41, 0.29, 0.21, 0.10). D has c = 0, so it stays at 0.1 exactly.
@@ -251,8 +236,8 @@ def _four_stock_inputs() -> tilt.TiltInputs:
     calendar = pd.bdate_range("1999-01-01", "2000-04-07", name="date")
     names = ["A.US#E1", "B.US#E1", "C.US#E1", "D.US#E1"]
     prices = pd.DataFrame(100.0, index=calendar, columns=names)
-    prices.loc["2000-03-15":, "A.US#E1"] = 110.0          # +10 percent on 2000-03-15 only
-    order = pd.Series([4.0, 1.0, 3.0, 2.0], index=names)  # A > C > D > B on every signal
+    prices.loc["2000-03-15":, "A.US#E1"] = 110.0
+    order = pd.Series([4.0, 1.0, 3.0, 2.0], index=names)
     signals = {s: pd.DataFrame(np.tile(order.to_numpy(), (len(calendar), 1)), index=calendar, columns=names)
                for s in FAMILY_A_IDS}
     me = prices * np.array([4.0, 3.0, 2.0, 1.0])
@@ -270,7 +255,6 @@ def test_hand_computed_four_stock_rebalance() -> None:
     # c = (1, -1, 1/3, -1/3). First rebalance: b = (0.4, 0.3, 0.2, 0.1); every active weight hits the cap.
     assert targets["cw"].loc[first].tolist() == pytest.approx([0.4, 0.3, 0.2, 0.1], abs=1e-15)
     assert targets["tilt"].loc[first].tolist() == pytest.approx([0.41, 0.29, 0.21, 0.09], abs=1e-15)
-    # Second rebalance: A's ME is 440 of 1040 at row r - 1.
     b2 = np.array([440.0, 300.0, 200.0, 100.0]) / 1040.0
     w2 = b2 + np.array([0.01, -0.01, 0.01, -0.01])
     assert targets["cw"].loc[second].tolist() == pytest.approx(b2.tolist(), abs=1e-15)
@@ -289,8 +273,6 @@ def test_hand_computed_four_stock_rebalance() -> None:
     cw_turnover = float(np.abs(b2 - np.array([0.44, 0.3, 0.2, 0.1]) / 1.04).sum())
     assert result["runs"][("primary", "primary")]["cw"]["turnover"].loc[second] == pytest.approx(cw_turnover, abs=1e-15)
 
-
-# Market equity status -----------------------------------------------------------------------
 
 def test_me_missing_member_leaves_both_books_and_is_counted(built: dict, full_run: dict) -> None:
     october = pd.Timestamp("2000-10-31")
@@ -327,14 +309,11 @@ def test_invalid_or_conflicting_me_refuses() -> None:
 
 @pytest.mark.parametrize("dtype", ["boolean", "object", "float64"])
 def test_eligible_must_be_plain_boolean(dtype: str) -> None:
-    # R6: a nullable or non-boolean eligibility frame refuses; it is never coerced.
     inputs = fixture()
     inputs = replace(inputs, eligible=inputs.eligible.astype(dtype))
     with pytest.raises(RunnerStop, match="eligible_not_boolean"):
         tilt.build_targets(inputs)
 
-
-# Disappearance (R4) -------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
     ("cause", "supplied", "run", "expected"),
@@ -390,8 +369,6 @@ def test_disappearance_table_is_validated() -> None:
         tilt.build_targets(replace(inputs, disappearances=bad))
 
 
-# Costs (R8) ---------------------------------------------------------------------------------
-
 def test_cost_schedule_switches_at_the_declared_dates() -> None:
     dates = pd.DatetimeIndex(["1995-01-03", "2001-03-30", "2001-04-02", "2006-12-29", "2007-01-02", "2020-06-01"])
     frame = tilt.dated_cost_frame(dates)
@@ -419,7 +396,7 @@ def test_outputs_per_book(full_run: dict) -> None:
         out = run[book]
         assert_series_equal(out["daily_net"], out["daily_gross"] - out["cost"], check_names=False, atol=1e-15)
         assert out["annual_turnover"] > 0.0 and out["annual_cost_drag"] > 0.0
-        assert str(out["monthly_net"].index[0]) == "2000-08"     # first rebalance 2000-07-31 earns from August
+        assert str(out["monthly_net"].index[0]) == "2000-08"
         assert out["weights"].index.equals(full_run["targets"][book].index)
     active = run["active"]
     assert_series_equal(active["daily"], run["tilt"]["daily_net"] - run["cw"]["daily_net"])
@@ -433,13 +410,11 @@ def test_engine_membership_disagreement_fails_closed() -> None:
     inputs = fixture()
     built = tilt.build_targets(inputs)
     short = intervals()
-    short.loc[0, ["end_date", "end_known_at"]] = pd.Timestamp("2000-09-01")   # the engine drops S00 from September
+    short.loc[0, ["end_date", "end_known_at"]] = pd.Timestamp("2000-09-01")
     with pytest.raises(RunnerStop, match="engine_target_mismatch"):
         tilt.run_book(replace(inputs, intervals=short), built["targets"]["cw"],
                       tilt.terminal_events(built["disappearances"], CAL, "primary"), tilt.dated_cost_frame(CAL))
 
-
-# Repair round 1 ------------------------------------------------------------------------------
 
 def _event(asset: str, effective: str, known: str, cause: str = "unknown") -> pd.DataFrame:
     return pd.DataFrame([{"permanent_id": asset, "effective_date": pd.Timestamp(effective),
@@ -448,7 +423,6 @@ def _event(asset: str, effective: str, known: str, cause: str = "unknown") -> pd
 
 
 def test_event_known_at_the_cutoff_leaves_the_pool_at_r() -> None:
-    # GPT-R1-01: A settles at the 2000-02-29 close and the caller says it was known on 2000-02-28.
     inputs = _four_stock_inputs()
     built = tilt.build_targets(replace(inputs, disappearances=_event("A.US#E1", "2000-02-29", "2000-02-28")))
     first = pd.Timestamp("2000-02-29")
@@ -469,10 +443,8 @@ def test_event_unknown_at_the_cutoff_leaves_the_traded_set_but_not_the_ranks() -
         assert np.isnan(built["targets"]["tilt"].loc[first, "A.US#E1"])
         assert built["targets"]["cw"].loc[first].dropna().tolist() == pytest.approx([0.5, 1.0 / 3.0, 1.0 / 6.0],
                                                                                   abs=1e-15)
-    # Known at r - 1: D has c = 0 and stays at b; B and C hit the cap.
     assert known["targets"]["tilt"].loc[first].dropna().tolist() == pytest.approx([0.49, 1.0 / 3.0 + 0.01,
                                                                                    1.0 / 6.0], abs=1e-15)
-    # Unknown at r - 1: D keeps its r - 1 rank below C, so it is not pinned and tilts down.
     w = unknown["targets"]["tilt"].loc[first].dropna()
     assert w["D.US#E1"] < 1.0 / 6.0 and w["B.US#E1"] < 0.5 and w["C.US#E1"] > 1.0 / 3.0
     assert math.fsum(w) == pytest.approx(1.0, abs=1e-15) and (w >= 0.0).all()
@@ -501,9 +473,6 @@ def test_event_known_early_but_effective_later_keeps_the_member_until_it_settles
                                                   ("2001-01-31", "2001-01-30")])
 def test_events_change_the_target_at_r_only_when_known_at_r_minus_1(built: dict, effective: str,
                                                                      known: str) -> None:
-    # Events known at or after r (or effective after r) change nothing at r; an event effective and first
-    # known at r itself leaves the traded set at r under the B2 rule. The pair of that case (B3): the same
-    # event known at r - 1 removes the member at r. Neither changes an earlier target.
     inputs = replace(fixture(), disappearances=_event(ASSETS[2], effective, known))
     after = tilt.build_targets(inputs)
     used = pd.Timestamp(effective) <= PERTURB_AT
@@ -530,7 +499,6 @@ def test_known_at_is_validated(effective: str, known: str) -> None:
 
 @pytest.mark.parametrize("case", ["few_signals", "natural_zero"])
 def test_members_with_zero_score_stay_at_cap_weight_in_target_and_holdings(case: str) -> None:
-    # GPT-R1-02: a complete-history member with c = 0 keeps w = b while the others tilt.
     inputs = _four_stock_inputs()
     names = list(inputs.prices.columns)
     signals = {s: f.copy() for s, f in inputs.signals.items()}
@@ -564,7 +532,6 @@ def test_members_with_zero_score_stay_at_cap_weight_in_target_and_holdings(case:
 
 @pytest.mark.parametrize("case", ["primary", "sensitivity_2x"])
 def test_monthly_returns_keep_the_first_purchase_cost(case: str) -> None:
-    # GPT-R1-03: flat prices; the only return is the first purchase cost on 2000-02-29.
     inputs = _four_stock_inputs()
     flat = pd.DataFrame(100.0, index=inputs.prices.index, columns=inputs.prices.columns)
     inputs = replace(inputs, prices=flat, market_equity=flat * np.array([4.0, 3.0, 2.0, 1.0]))
@@ -584,8 +551,7 @@ def test_monthly_growth_equals_daily_growth_with_active_returns(full_run: dict) 
             out = run[book]
             assert np.prod(1.0 + out["monthly_net"]) == pytest.approx(np.prod(1.0 + out["daily_net"]), rel=1e-12)
             assert str(out["monthly_net"].index[0]) == "2000-08"
-            assert out["daily_net"].index[0] == pd.Timestamp("2000-07-31")     # no all-cash rows (A3)
-            # GPT-R2-01: one monthly row per holding month, all inside the span (August 2000 to the end month).
+            assert out["daily_net"].index[0] == pd.Timestamp("2000-07-31")
             assert out["monthly_net"].index.equals(pd.period_range("2000-08", "2001-08", freq="M"))
             assert len(out["monthly_net"]) == len(full_run["rebalances"]) - 1
             assert out["daily_net"].index[-1] == END
@@ -594,7 +560,6 @@ def test_monthly_growth_equals_daily_growth_with_active_returns(full_run: dict) 
 
 @pytest.mark.parametrize("value", [np.inf, -np.inf, 0.0, -5.0])
 def test_invalid_present_price_before_the_window_refuses(value: float) -> None:
-    # GPT-R1-04: the bad close is in the covariance window and before the accounting start.
     inputs = _four_stock_inputs()
     inputs.prices.loc["1999-10-15", "A.US#E1"] = value
     with pytest.raises(RunnerStop, match="price_invalid"):
@@ -623,7 +588,6 @@ def test_target_check_refuses_invalid_books(break_it: str) -> None:
 
 @pytest.mark.parametrize("end", ["2001-08-15", "2001-09-07"])
 def test_window_end_must_be_a_month_end_row(end: str) -> None:
-    # A2: a mid-month end, or an end with no later row in a later month, refuses.
     with pytest.raises(RunnerStop, match="window_end_not_month_end"):
         tilt.build_targets(replace(fixture(), end=pd.Timestamp(end)))
 
@@ -634,12 +598,11 @@ def test_terminal_rebalance_cost_is_reported(full_run: dict) -> None:
 
 
 def test_halt_gap_is_counted_apart_from_short_history() -> None:
-    # A4: a three-day gap inside the window pins the member as a window gap, not as a short history.
     base = tilt.build_targets(fixture())
     inputs = fixture()
     inputs.prices.loc["2000-08-14":"2000-08-16", ASSETS[5]] = np.nan
     after = tilt.build_targets(inputs)
-    inside = slice("2000-08-31", "2001-07-31")            # rebalances whose 252-row window holds the gap
+    inside = slice("2000-08-31", "2001-07-31")
     later = after["rebalances"].loc[inside]
     assert (later["c_zero_window_gap"] == 1).all()
     assert after["rebalances"].loc["2001-08-31", "c_zero_window_gap"] == 0
@@ -682,7 +645,6 @@ def test_engine_rebalance_mismatch_refuses() -> None:
 
 
 def test_member_leaving_the_index_between_rebalances() -> None:
-    # S01 leaves on 2000-11-15 in both the intervals and the eligibility: it is sold at the next rebalance.
     inputs = fixture()
     table = intervals()
     table.loc[1, ["end_date", "end_known_at"]] = pd.Timestamp("2000-11-15")
@@ -698,7 +660,6 @@ def test_member_leaving_the_index_between_rebalances() -> None:
 
 
 def test_loop_converges_on_a_concentrated_book_with_adversarial_scores() -> None:
-    # A1 stress: 500 Zipf cap weights (top weight about 15 percent); the top 20 at c = +1, all others at c = -1.
     n = 500
     names = [f"N{k:03d}" for k in range(n)]
     raw = 1.0 / np.arange(1, n + 1)
@@ -712,12 +673,8 @@ def test_loop_converges_on_a_concentrated_book_with_adversarial_scores() -> None
     assert (w - b).abs().max() <= tilt.STOCK_CAP + tilt.CAP_TOLERANCE
 
 
-# Expert repair after review round 2 ------------------------------------------------------------
-
 @pytest.mark.parametrize("start", ["2000-01-31", "2000-02-15"])
 def test_window_with_one_rebalance_refuses(start: str) -> None:
-    # GPT-R2-01: the only rebalance is at ``end``, so no holding month follows it inside the window. The full
-    # run refuses in ``build_targets``, before either cost case runs, and returns no monthly row.
     inputs = replace(_four_stock_inputs(), start=pd.Timestamp(start), end=pd.Timestamp("2000-02-29"))
     with pytest.raises(RunnerStop, match="window_too_short"):
         tilt.run_index_tilt(inputs)
@@ -725,7 +682,6 @@ def test_window_with_one_rebalance_refuses(start: str) -> None:
 
 @pytest.mark.parametrize("case", list(tilt.COST_SCALES))
 def test_minimum_window_reports_one_month_inside_the_span(case: str) -> None:
-    # GPT-R2-01: two rebalances (2000-02-29 and ``end`` 2000-03-31) give exactly one monthly row, March 2000.
     result = tilt.run_index_tilt(_four_stock_inputs())
     march = pd.PeriodIndex(["2000-03"], freq="M")
     rows = 1 + len(pd.bdate_range("2000-03-01", "2000-03-31"))
@@ -746,8 +702,6 @@ def test_minimum_window_reports_one_month_inside_the_span(case: str) -> None:
 
 
 def test_monthly_row_after_the_last_rebalance_refuses() -> None:
-    # GPT-R2-01: the summary refuses a monthly row outside the evaluation span. Measured from ``end`` only, the
-    # one daily row would report April 2000.
     inputs = _four_stock_inputs()
     built = tilt.build_targets(inputs)
     target = built["targets"]["cw"]
@@ -756,7 +710,6 @@ def test_monthly_row_after_the_last_rebalance_refuses() -> None:
     assert tilt.book_summary(result, target)["monthly_net"].index.equals(pd.PeriodIndex(["2000-03"], freq="M"))
     with pytest.raises(RunnerStop, match="monthly_period_invalid"):
         tilt.book_summary(result, target.iloc[-1:])
-    # A daily row after the last rebalance, in the same month, also refuses.
     early = target.rename(index={pd.Timestamp("2000-03-31"): pd.Timestamp("2000-03-30")})
     with pytest.raises(RunnerStop, match="monthly_period_invalid"):
         tilt.book_summary(result, early)
@@ -764,8 +717,6 @@ def test_monthly_row_after_the_last_rebalance_refuses() -> None:
 
 @pytest.mark.parametrize("start", ["2000-01-14", "1999-11-30"])
 def test_calendar_without_a_month_inside_the_window_refuses(start: str) -> None:
-    # An empty February 2000, right after the first rebalance or between two rebalances, would give a monthly row
-    # without daily rows or join two holding months, so the run refuses.
     inputs = _four_stock_inputs()
     keep = inputs.prices.index.to_period("M") != pd.Period("2000-02", freq="M")
     inputs = replace(inputs, prices=inputs.prices.loc[keep], eligible=inputs.eligible.loc[keep],
@@ -790,7 +741,7 @@ def test_eleven_member_natural_zero_is_exact_and_stays_at_cap_weight() -> None:
     full = pd.Series(True, index=names)
     c, counts = tilt.composite_scores(rows, full)
     assert c[x] == 0.0
-    assert (c.drop(x) != 0.0).all()                   # every other composite has one sign on all six signals
+    assert (c.drop(x) != 0.0).all()
     assert counts["c_zero_natural"] == counts["c_zero"] == 1
     b = pd.Series(np.arange(11.0, 0.0, -1.0) / 66.0, index=names)
     window = pd.DataFrame(np.random.default_rng(3).normal(0.0, 0.1, (252, 11)), columns=names)
@@ -821,9 +772,7 @@ def test_natural_zeros_are_exact_at_a_realistic_book_size() -> None:
     assert (w[zero] == b[zero]).all()
 
 
-# B2: an event effective and first known at a rebalance row -----------------------------------
-
-B2_ASSET = ASSETS[2]            # last close 2001-01-30; settles at the rebalance row 2001-01-31, first known there
+B2_ASSET = ASSETS[2]
 
 
 def _b2_inputs(cause: str = "failure", supplied: float = np.nan, known: pd.Timestamp = PERTURB_AT) -> tilt.TiltInputs:
@@ -834,7 +783,6 @@ def _b2_inputs(cause: str = "failure", supplied: float = np.nan, known: pd.Times
 
 
 def _tilt_calls(monkeypatch: pytest.MonkeyPatch, inputs: tilt.TiltInputs) -> dict:
-    """Run build_targets and keep the (b, c, window, pinned) arguments of each tilt step by rebalance date."""
     calls = []
     original = tilt.tilt_weights
 
@@ -883,7 +831,6 @@ def test_b2_unknown_event_at_r_settles_identically_in_both_books(cause: str, sup
 
 
 def test_b2_keeps_every_score_rank_and_covariance_at_r_minus_1(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The other members' c, pinned flags, and covariance window at r equal those of a run without the event.
     base = _tilt_calls(monkeypatch, fixture())
     event = _tilt_calls(monkeypatch, _b2_inputs())
     b0, c0, window0, pinned0 = base[PERTURB_AT]
@@ -899,7 +846,6 @@ def test_b2_keeps_every_score_rank_and_covariance_at_r_minus_1(monkeypatch: pyte
     for book in tilt.BOOKS:
         assert_frame_equal(event["built"]["targets"][book].loc[:"2000-12-29"],
                            base["built"]["targets"][book].loc[:"2000-12-29"], check_exact=True)
-    # Contrast: the same event known at r - 1 leaves the rank pool, so the other members' c change.
     known = _tilt_calls(monkeypatch, _b2_inputs(known=CAL[CAL.get_loc(PERTURB_AT) - 1]))
     b2, c2, _, _ = known[PERTURB_AT]
     assert b2.index.equals(traded)
@@ -969,8 +915,6 @@ def test_b2_rebalance_with_every_target_member_excluded_refuses() -> None:
                                    disappearances=_event("A.US#E1", "2000-02-29", "2000-02-29")))
 
 
-# Low-risk book (card m55-lowrisk, owner decision O-20) -----------------------------------------
-
 LOW_G = 0.5                     # the 12-name fixture holds one member near 38 percent; the cap loop converges here
 
 
@@ -998,7 +942,6 @@ def _lowrisk(b: list[float], returns: np.ndarray, g: float) -> tuple[pd.Series, 
 
 
 def _shifted_prices(prices: pd.DataFrame, shift: np.ndarray) -> pd.DataFrame:
-    """Prices whose daily simple return is the old one plus a per-stock constant; missing cells stay missing."""
     ratio = (prices / prices.shift(1)).add(shift, axis=1).fillna(1.0)
     first = prices.bfill().iloc[0]
     return (ratio.cumprod() * first).where(prices.notna())
@@ -1033,7 +976,6 @@ def test_lowrisk_inputs_at_row_r_minus_1_do_change_the_weight_at_row_r(low_built
 
 
 def test_lowrisk_ignores_a_constant_shift_in_daily_returns(low_built: dict) -> None:
-    # Volatility and TE ignore the mean: a per-stock constant added to every daily return moves no target.
     inputs = fixture()
     shifted = replace(inputs, prices=_shifted_prices(inputs.prices, np.linspace(-0.004, 0.006, len(ASSETS))))
     returns = tilt.simple_returns(shifted.prices) - tilt.simple_returns(inputs.prices)
@@ -1064,7 +1006,6 @@ def test_lowrisk_loop_refuses_when_it_does_not_converge(monkeypatch: pytest.Monk
 
 
 def test_lowrisk_loop_converges_on_a_large_concentrated_book() -> None:
-    # 500 lognormal cap weights (top weight near 5 percent); volatility falls with size; g at the top of the grid.
     n = 500
     rng = np.random.default_rng(4)
     raw = np.exp(rng.normal(0.0, 1.25, n))
@@ -1114,7 +1055,7 @@ def test_lowrisk_budget_and_pinned_members(low_built: dict) -> None:
         assert (w - b).abs().max() <= tilt.LOWRISK_CAP + tilt.CAP_TOLERANCE
         assert table.loc[date, "lowrisk_ex_ante_te"] <= tilt.LOWRISK_TE * (1.0 + tilt.TE_TOLERANCE)
     first = low_built["targets"]["lowrisk"].index[0]
-    assert table.loc[first, "lowrisk_pinned"] == 1                      # LATE_ASSET has no full window yet
+    assert table.loc[first, "lowrisk_pinned"] == 1
     assert low_built["targets"]["lowrisk"].loc[first, LATE_ASSET] == low_built["targets"]["cw"].loc[first, LATE_ASSET]
     assert table.loc[first, "lowrisk_pinned_cw_share"] == low_built["targets"]["cw"].loc[first, LATE_ASSET]
     assert table["lowrisk_pinned"].iloc[-1] == 0
@@ -1224,8 +1165,6 @@ def test_lowrisk_b2_keeps_the_excluded_name_in_the_volatility_median(low_built: 
     assert known["lowrisk_vol_median"] != base["lowrisk_vol_median"]
 
 
-# Low-risk calibration (design note section 4) ---------------------------------------------------
-
 CAL_GRID = (0.1, 0.2, 0.3, 0.4, 0.5)
 CAL_START = pd.Timestamp("2000-08-31")      # from here LATE_ASSET has at least 126 complete rows: no undefined ratio
 
@@ -1286,10 +1225,7 @@ def test_calibration_future_rows_change_nothing(calibration: dict) -> None:
     assert_frame_equal(result["rebalances"], calibration["rebalances"], check_exact=True)
 
 
-# Repair round 1 (card m55-lowrisk-repair-r1) -----------------------------------------------------
-
 def _dominant_pinned_inputs(mask: str | None) -> tilt.TiltInputs:
-    """GPT-R1-01: three stocks, ME weights (0.01, 0.01, 0.98); the large one has no full window when masked."""
     calendar = pd.bdate_range("1999-01-01", "2000-04-03", name="date")
     names = ["A.US#E1", "B.US#E1", "C.US#E1"]
     returns = np.random.default_rng(217).normal(size=(len(calendar), 3)) * np.array([0.002, 0.020, 0.10])
@@ -1308,7 +1244,6 @@ def _dominant_pinned_inputs(mask: str | None) -> tilt.TiltInputs:
 
 
 def _oracle_ratio(window: pd.DataFrame, full_returns: pd.DataFrame, b: np.ndarray, w: np.ndarray) -> tuple:
-    """The whole-book ratio from the unmasked history on the rows where ``window`` is complete, and those rows."""
     ok = window.notna().all(axis=1).to_numpy()
     x = full_returns.loc[window.index, window.columns].to_numpy()[ok]
     return np.std(x @ w, ddof=1) / np.std(x @ b, ddof=1), int(ok.sum())
@@ -1316,8 +1251,6 @@ def _oracle_ratio(window: pd.DataFrame, full_returns: pd.DataFrame, b: np.ndarra
 
 @pytest.mark.parametrize("mask", ["short_history", "window_gap"])
 def test_calibration_with_a_dominant_pinned_member_measures_the_whole_book(mask: str) -> None:
-    # GPT-R1-01: with a short history, the ratio covers the 98 percent member on its complete-case rows, so it is
-    # undefined. With a window gap, card m55-ratio-gap leaves the member out (see below).
     inputs = _dominant_pinned_inputs(mask)
     result = tilt.calibrate_lowrisk(inputs, tilt.LOWRISK_GRID, tilt.LOWRISK_TARGET_RATIO, inputs.start, inputs.end)
     table, grid = result["rebalances"], result["grid"]
@@ -1351,7 +1284,6 @@ def test_calibration_with_a_dominant_pinned_member_measures_the_whole_book(mask:
 
 def test_calibration_complete_history_control_gives_the_whole_book_ratio() -> None:
     inputs = _dominant_pinned_inputs(None)
-    # One free member holds 98 percent, so the cap loop converges only for a small g here (g = 0.1 and 0.2).
     result = tilt.calibrate_lowrisk(inputs, (0.1, 0.2), 0.99, inputs.start, inputs.end)
     assert (result["rebalances"]["ratio_status"] == "defined_full").all() and result["undefined_share"] == 0.0
     assert (result["rebalances"]["ratio_rows"] == 252).all() and (result["rebalances"]["pinned"] == 0).all()
@@ -1369,7 +1301,6 @@ def test_calibration_complete_history_control_gives_the_whole_book_ratio() -> No
 
 
 def test_calibration_coverage_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    # From START, LATE_ASSET has fewer than 126 complete rows at the first of the fourteen rebalances only.
     monkeypatch.setattr(tilt, "LOWRISK_UNDEFINED_MAX", 1 / 14)
     at = tilt.calibrate_lowrisk(fixture(), CAL_GRID, 0.99, START, END)
     assert at["undefined_share"] == 1 / 14 and at["decision"] == "ratio_coverage_ambiguous"
@@ -1385,7 +1316,6 @@ def test_calibration_coverage_limit(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _refuse_at(monkeypatch: pytest.MonkeyPatch, refused_g: float) -> None:
-    """Make the low-risk step refuse at every rebalance for one grid value only."""
     original = tilt.lowrisk_weights
 
     def spy(b, vol, window, g, short=None):
@@ -1397,7 +1327,6 @@ def _refuse_at(monkeypatch: pytest.MonkeyPatch, refused_g: float) -> None:
 
 
 def test_calibration_records_a_refusal_above_the_chosen_g(monkeypatch: pytest.MonkeyPatch, calibration: dict) -> None:
-    # Opus ADV-01: a grid value above the choice that refuses is recorded and does not stop the calibration.
     chosen = calibration["chosen_g"]
     assert chosen is not None and chosen < CAL_GRID[-1]
     _refuse_at(monkeypatch, CAL_GRID[-1])
@@ -1429,7 +1358,6 @@ def test_calibration_stops_when_the_cap_loop_does_not_converge(monkeypatch: pyte
 
 
 def test_lowrisk_uses_each_event_run_end_to_end(low_run: dict) -> None:
-    # Opus ADV-02: the lowrisk book in each run case equals a direct run with that case's events and costs.
     inputs = fixture(stop=True)
     built = tilt.build_targets(inputs, g=LOW_G)
     for (case, event_run), run in low_run["runs"].items():
@@ -1447,20 +1375,17 @@ def test_lowrisk_uses_each_event_run_end_to_end(low_run: dict) -> None:
 
 
 def test_lowrisk_very_large_g_refuses_with_a_typed_reason() -> None:
-    # Opus ADV-04: the power overflows; it refuses before the cap loop.
     with pytest.raises(RunnerStop, match="lowrisk_multiplier_invalid"):
         _lowrisk([0.25, 0.25, 0.25, 0.25], _window([0.01, 0.02, 0.05, 0.10]), 1000.0)
 
 
 def test_lowrisk_zero_book_volatility_refuses() -> None:
-    # Two members that hedge each other exactly: sd(window @ b) = 0, so the ratio is not finite.
     x = _window([0.01])[:, 0]
     with pytest.raises(RunnerStop, match="lowrisk_vol_ratio_invalid"):
         _lowrisk([0.5, 0.5], np.column_stack([x, -x]), 1.0)
 
 
 def test_signals_do_not_move_the_lowrisk_book(low_built: dict) -> None:
-    # Opus ADV-06: new random values in every signal frame at every row.
     inputs = fixture()
     rng = np.random.default_rng(31)
     signals = {s: pd.DataFrame(rng.standard_normal(f.shape), index=f.index, columns=f.columns).where(f.notna())
@@ -1478,16 +1403,10 @@ def test_calibration_target_ratio_is_validated(target: float) -> None:
         tilt.calibrate_lowrisk(fixture(), CAL_GRID, target, START, END)
 
 
-# Repair round 2: the whole-book ratio on complete-case rows (expert decision of 2026-10-05) ----------
-
 GPT_NAMES = [f"N{k:03d}.US#E1" for k in range(101)]
 
 
 def _gpt_inputs(mask: str | None, first: int = 240) -> tuple[tilt.TiltInputs, pd.DataFrame]:
-    """GPT-R2-01: 101 stocks, ME weights 0.0098 x 100 and 0.02; the 0.02 member has the highest volatility.
-
-    Returns the masked inputs and the unmasked daily returns (the audit oracle only).
-    """
     calendar = pd.bdate_range("1999-01-01", "2000-04-03", name="date")
     scale = np.array([0.01] * 50 + [0.03] * 50 + [0.10])
     returns = np.random.default_rng(217).normal(size=(len(calendar), 101)) * scale
@@ -1510,7 +1429,6 @@ def _gpt_inputs(mask: str | None, first: int = 240) -> tuple[tilt.TiltInputs, pd
 
 def _calibrate_with_calls(monkeypatch: pytest.MonkeyPatch, inputs: tilt.TiltInputs,
                           grid: tuple = tilt.LOWRISK_GRID) -> tuple[dict, list]:
-    """Calibrate and keep the (window, b, w) of each low-risk step, in the order of the rebalance table rows."""
     calls = []
     original = tilt.lowrisk_weights
 
@@ -1527,7 +1445,6 @@ def _calibrate_with_calls(monkeypatch: pytest.MonkeyPatch, inputs: tilt.TiltInpu
 
 
 def _oracle_choice(table: pd.DataFrame, oracle: np.ndarray, target: float) -> float | None:
-    """The bracket decision written out on its own: u undefined rows at +inf and -inf, the median, the first g."""
     for g in table["g"].unique():
         part = table["g"] == g
         defined = oracle[part.to_numpy() & ~np.isnan(oracle)]
@@ -1545,8 +1462,6 @@ def _oracle_choice(table: pd.DataFrame, oracle: np.ndarray, target: float) -> fl
 
 @pytest.mark.parametrize("mask", ["leading", "gap"])
 def test_gpt_fixture_measures_the_whole_book(monkeypatch: pytest.MonkeyPatch, mask: str) -> None:
-    # T1, GPT-R2-01: with leading NaNs, the 2 percent member is in the ratio; the choice is not g = 0.5 from the
-    # free sub-book. With a gap, card m55-ratio-gap leaves the member out of both books (see below).
     inputs, full_returns = _gpt_inputs(mask)
     result, calls = _calibrate_with_calls(monkeypatch, inputs)
     table = result["rebalances"]
@@ -1564,13 +1479,10 @@ def test_gpt_fixture_measures_the_whole_book(monkeypatch: pytest.MonkeyPatch, ma
         assert (table["ratio_status"] == "ratio_window_short").all() and table["vol_ratio"].isna().all()
         assert (table["ratio_rows_leading"] == 252 - table["ratio_rows"]).all() and (table["ratio_rows_gap"] == 0).all()
         assert result["decision"] == "ratio_coverage_low" and result["chosen_g"] is None
-        # ADV-R3-03 (b), addendum: neither the main bracket nor the diagnostic chooses a g, so no flag.
         assert result["window_decision"] == "ratio_coverage_ambiguous" and result["window_chosen_g"] is None
         assert not result["window_sensitive"]
         assert result["chosen_g"] != 0.5
     else:
-        # The gap member N100 is counted, and the 100 other members keep all 252 rows. The choice then comes from
-        # the free sub-book, g = 0.5: the known cost of the coordinator default.
         assert (table["ratio_status"] == "defined_full").all() and (table["ratio_rows"] == 252).all()
         assert (table["ratio_rows_gap"] == 4).all() and (table["ratio_rows_leading"] == 0).all()
         assert (table["ratio_limiting_members"] == 0).all() and (table["ratio_gap_members"] == 1).all()
@@ -1582,7 +1494,6 @@ def test_gpt_fixture_measures_the_whole_book(monkeypatch: pytest.MonkeyPatch, ma
 
 
 def test_gpt_fixture_defined_leading_history(monkeypatch: pytest.MonkeyPatch) -> None:
-    # T2: with the first 100 prices masked, every rebalance keeps at least 126 rows; the ratio is the whole book.
     inputs, full_returns = _gpt_inputs("leading", first=100)
     result, calls = _calibrate_with_calls(monkeypatch, inputs)
     table = result["rebalances"]
@@ -1601,7 +1512,6 @@ def test_gpt_fixture_defined_leading_history(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def _regime_window() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
-    """Critique 1, probe2: a crash regime in rows 0-119, a calm one after; one 0.001 member misses one price."""
     rng = np.random.default_rng(5)
     low = np.arange(100) < 50
     factor = np.r_[rng.normal(0.0, 0.03, 120), rng.normal(0.0, 0.01, 132)]
@@ -1611,13 +1521,11 @@ def _regime_window() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
     names = [f"R{k:03d}" for k in range(101)]
     full = pd.DataFrame(np.column_stack([free, pinned]), columns=names)
     window = full.copy()
-    window.iloc[120:122, -1] = np.nan                  # one missing price at row 120 blanks returns 120 and 121
+    window.iloc[120:122, -1] = np.nan
     return window, full, pd.Series([0.999 / 100] * 100 + [0.001], index=names)
 
 
 def test_regime_fixture_keeps_the_crash_rows() -> None:
-    # T3: the free members' crash rows stay; the suffix after the gap would drop them. Card m55-ratio-gap: the
-    # pinned member's gap leaves it out of both books, so the other members keep all 252 rows.
     window, full, b = _regime_window()
     vol = tilt.member_vols(window, window.notna().all())
     gaps = []
@@ -1633,11 +1541,10 @@ def test_regime_fixture_keeps_the_crash_rows() -> None:
         assert info["vol_ratio"] == pytest.approx(kept, rel=1e-12)
         assert abs(info["vol_ratio"] - rows252) <= 1e-3
         gaps.append(abs(suffix - rows252))
-    assert max(gaps) > 0.05                            # the fixture bites: the suffix rule would read far lower
+    assert max(gaps) > 0.05
 
 
 def test_ratio_floor_boundary() -> None:
-    # T4: 125 complete rows are short; 126 are defined.
     for lead, status in ((127, "ratio_window_short"), (126, "defined_partial")):
         window = pd.DataFrame(_window([0.010, 0.020, 0.015]), columns=["A", "B", "C"])
         window.iloc[:lead, 2] = np.nan
@@ -1649,8 +1556,6 @@ def test_ratio_floor_boundary() -> None:
 
 
 def test_missing_price_at_r_minus_2_removes_two_rows(low_built: dict) -> None:
-    # T4 positive control: a missing price at r - 2 blanks the returns at r - 2 and r - 1. Card m55-ratio-gap: they
-    # are gaps, so the member is left out of the ratio and counted, and no row is removed.
     r = CAL.get_loc(PERTURB_AT)
     inputs = fixture()
     prices = inputs.prices.copy()
@@ -1663,12 +1568,11 @@ def test_missing_price_at_r_minus_2_removes_two_rows(low_built: dict) -> None:
     assert after["lowrisk_ratio_gap_members"] == 1 and after["lowrisk_ratio_gap_cw_share"] > 0.0
 
 
-PINNED_AT = pd.Timestamp("2000-09-29")      # LATE_ASSET is pinned here (164 complete rows)
+PINNED_AT = pd.Timestamp("2000-09-29")
 
 
 @pytest.mark.parametrize("change", ["nan", "price"])
 def test_pinned_member_future_rows_change_no_ratio(low_built: dict, change: str) -> None:
-    # T5, R1: a pinned member's price at row r or later moves no ratio field and no weight at r.
     r = CAL.get_loc(PINNED_AT)
     inputs = fixture()
     prices = inputs.prices.copy()
@@ -1702,7 +1606,6 @@ def test_b2_excluded_name_is_not_in_the_ratio_rows() -> None:
 
 
 def _b2_oracle(inputs: tilt.TiltInputs, columns: list, b: np.ndarray, w: np.ndarray) -> tuple:
-    """Rows and ratio at PERTURB_AT from the prices: returns r - 252 to r - 1 of ``columns``, complete rows only."""
     r = CAL.get_loc(PERTURB_AT)
     x = inputs.prices[columns].to_numpy(dtype=float)[r - 253:r]
     returns = x[1:] / x[:-1] - 1.0
@@ -1712,14 +1615,12 @@ def _b2_oracle(inputs: tilt.TiltInputs, columns: list, b: np.ndarray, w: np.ndar
 
 
 def test_b2_ratio_rows_on_the_production_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    # T6 end to end (GPT-R3-A01, Opus ADV-R3-01): calibrate_lowrisk and build_targets (rebalance_targets) pass only
-    # the traded columns to lowrisk_weights and to the row mask. The B2-excluded name has one NaN in the window.
     inputs = _b2_inputs()
     prices = inputs.prices.copy()
     prices.iloc[CAL.get_loc(PERTURB_AT) - 100, ASSETS.index(B2_ASSET)] = np.nan
     inputs = replace(inputs, prices=prices)
     traded = [a for a in ASSETS if a != B2_ASSET]
-    assert _b2_oracle(inputs, ASSETS, np.ones(12), np.ones(12))[0] == 250     # the NaN would cost two rows
+    assert _b2_oracle(inputs, ASSETS, np.ones(12), np.ones(12))[0] == 250
     cw = inputs.market_equity.iloc[CAL.get_loc(PERTURB_AT) - 1][traded]
     cw = (cw / cw.sum()).to_numpy()
     calls, masks = [], []
@@ -1762,11 +1663,10 @@ def _bracket(ratios: list, rebalances: int, target: float = 0.87, stops: bool = 
 
 
 def test_bracket_decisions() -> None:
-    # T7: the two-sided median bracket through the helper that calibrate_lowrisk uses.
-    one = _bracket([[0.865] * 5 + [0.89] * 4], 10)                 # one undefined in ten
+    one = _bracket([[0.865] * 5 + [0.89] * 4], 10)
     assert one["decision"] == "ratio_coverage_ambiguous" and one["classes"] == ["ambiguous"]
     assert one["median_hi"][0] == pytest.approx(0.8775) and one["median_lo"] == [0.865]
-    critique = _bracket([[0.86] * 5 + [0.88] * 5], 11)             # the defined-only median is 0.87
+    critique = _bracket([[0.86] * 5 + [0.88] * 5], 11)
     assert critique["decision"] == "ratio_coverage_ambiguous" and critique["index"] is None
     robust = _bracket([[0.95] * 9, [0.80, 0.85] * 4 + [0.85]], 10)
     assert robust["decision"] == "chosen" and robust["index"] == 1 and robust["classes"] == ["fails", "meets"]
@@ -1774,15 +1674,14 @@ def test_bracket_decisions() -> None:
     assert fail["decision"] == "no_g_reaches_target" and fail["classes"] == ["fails", "fails"]
     before = _bracket([[0.95] * 10, [0.865] * 5 + [0.89] * 4, [0.80] * 9], 10)
     assert before["classes"] == ["fails", "ambiguous", "meets"] and before["decision"] == "ratio_coverage_ambiguous"
-    after = _bracket([[0.80] * 9, [0.865] * 5 + [0.89] * 4], 10)   # an ambiguous value above the choice
+    after = _bracket([[0.80] * 9, [0.865] * 5 + [0.89] * 4], 10)
     assert after["decision"] == "chosen" and after["index"] == 0
-    tie = _bracket([[0.87] * 5 + [0.90] * 4, [0.80] * 9], 10)      # ADV-R3-03 (a): median_lo equal to the target
+    tie = _bracket([[0.87] * 5 + [0.90] * 4, [0.80] * 9], 10)
     assert tie["median_lo"][0] == 0.87 and tie["classes"] == ["ambiguous", "meets"]
     assert tie["decision"] == "ratio_coverage_ambiguous" and tie["index"] is None
 
 
 def test_bracket_refusals_and_coverage() -> None:
-    # T11: one undefined in ten passes the coverage stop, two do not; the refusal rule comes first.
     assert tilt.LOWRISK_UNDEFINED_MAX == 0.10 and tilt.LOWRISK_RATIO_MIN_ROWS == 126
     assert _bracket([[0.80] * 9], 10)["decision"] == "chosen"
     two = _bracket([[0.80] * 8], 10)
@@ -1796,7 +1695,6 @@ def test_bracket_refusals_and_coverage() -> None:
 
 
 def test_ratio_status_does_not_depend_on_g() -> None:
-    # T8: from START the fixture has short, partial, and full rebalances; each holds the same status for every g.
     result = tilt.calibrate_lowrisk(fixture(), CAL_GRID, 0.99, START, END)
     table = result["rebalances"]
     assert set(table["ratio_status"]) == {"ratio_window_short", "defined_partial", "defined_full"}
@@ -1807,7 +1705,6 @@ def test_ratio_status_does_not_depend_on_g() -> None:
 
 
 def test_complete_history_ratio_is_the_round_one_value() -> None:
-    # T9: with no pinned member, the whole book is the free book; the ratio is the ba71a67 expression, bit for bit.
     returns = _window([0.06, 0.08, 0.12, 0.16])
     b, w, info = _lowrisk([0.4, 0.3, 0.2, 0.1], returns, 1.0)
     window = pd.DataFrame(returns).to_numpy(dtype=float)[:, np.ones(4, dtype=bool)]
@@ -1816,8 +1713,6 @@ def test_complete_history_ratio_is_the_round_one_value() -> None:
 
 
 def test_no_pin_ratio_is_the_round_one_value_on_the_fixture(low_built: dict) -> None:
-    # T9 on the 12-name fixture (Opus ADV-R3-02): at each rebalance with no pinned member, the volatilities and the
-    # ratio equal the ba71a67 expression bit for bit (written out here: free columns of the window, no row mask).
     inputs = fixture()
     disappearances, returns, first_return = tilt.prepare(inputs)
     table = low_built["rebalances"]
@@ -1839,7 +1734,6 @@ def test_no_pin_ratio_is_the_round_one_value_on_the_fixture(low_built: dict) -> 
 
 
 def test_lowrisk_weights_do_not_depend_on_the_ratio_step(monkeypatch: pytest.MonkeyPatch, low_built: dict) -> None:
-    # T10: the weights, TE, TE scale, and cap counts are computed before the ratio and do not read it.
     record = {"ex_ante_vol": 1.0, "cw_ex_ante_vol": 1.0, "vol_ratio": 1.0, "ratio_status": "defined_full",
               "ratio_rows": 0, "ratio_rows_leading": 0, "ratio_rows_gap": 0, "ratio_limiting_members": 0,
               "ratio_limiting_cw_share": 0.0, "ratio_gap_members": 0, "ratio_gap_cw_share": 0.0}
@@ -1852,7 +1746,6 @@ def test_lowrisk_weights_do_not_depend_on_the_ratio_step(monkeypatch: pytest.Mon
 
 
 def test_window_diagnostic_flags_a_different_choice(monkeypatch: pytest.MonkeyPatch) -> None:
-    # T12: treating the partial rebalances as undefined changes the choice; the flag is set and nothing stops.
     inputs = replace(fixture(), start=CAL_START)
     result = tilt.calibrate_lowrisk(inputs, CAL_GRID, 0.99, CAL_START, END)
     grid = result["grid"].set_index("g")
@@ -1864,7 +1757,6 @@ def test_window_diagnostic_flags_a_different_choice(monkeypatch: pytest.MonkeyPa
 
 
 def test_window_diagnostic_coverage_alone_does_not_flag() -> None:
-    # Coordinator ruling (2026-10-05): over 10 percent partial rebalances with the same choice is not sensitive.
     result = tilt.calibrate_lowrisk(fixture(), CAL_GRID, 0.999, CAL_START, END)
     assert result["decision"] == "chosen" and result["window_decision"] == "chosen"
     assert result["chosen_g"] == result["window_chosen_g"]
@@ -1873,7 +1765,6 @@ def test_window_diagnostic_coverage_alone_does_not_flag() -> None:
 
 
 def test_rows_of_a_g_refused_later_are_tagged(monkeypatch: pytest.MonkeyPatch, calibration: dict) -> None:
-    # Opus ADV-R2-01: a g above the choice that refuses at the sixth rebalance keeps its five earlier rows, tagged.
     dates = tilt.rebalance_dates(CAL, CAL_START, END)
     original = tilt.lowrisk_weights
 
@@ -1898,9 +1789,7 @@ def test_rows_of_a_g_refused_later_are_tagged(monkeypatch: pytest.MonkeyPatch, c
                            lambda t: t[t["g"] != CAL_GRID[-1]]).reset_index(drop=True), check_exact=True)
 
 
-# Gap members in the ratio (card m55-ratio-gap, R6) -------------------------------------------
-
-GAP_ASSET = ASSETS[5]           # a close on every calendar row: history before every window
+GAP_ASSET = ASSETS[5]
 RATIO_KEYS = ("vol_ratio", "ex_ante_vol", "cw_ex_ante_vol", "ratio_status", "ratio_rows", "ratio_rows_leading",
               "ratio_limiting_members", "ratio_limiting_cw_share")
 
@@ -1912,8 +1801,6 @@ def _nan_prices(inputs: tilt.TiltInputs, column: int, rows: slice) -> tilt.TiltI
 
 
 def test_gap_member_with_history_is_left_out_and_counted() -> None:
-    # (a) One missing price inside the window of a member with earlier history: the member keeps w = b, is left out
-    # of both books in the ratio, and is counted. The ratio is the ratio of the book without it, on all 252 rows.
     r = CAL.get_loc(PERTURB_AT)
     inputs = _nan_prices(fixture(), ASSETS.index(GAP_ASSET), slice(r - 50, r - 49))
     built = tilt.build_targets(inputs, g=LOW_G)
@@ -1952,7 +1839,7 @@ def test_window_that_starts_inside_a_gap_is_a_gap_not_leading(path: str) -> None
     assert window[GAP_ASSET].iloc[:13].isna().all() and window[GAP_ASSET].iloc[13:].notna().all()
     if path == "build_targets":
         built = tilt.build_targets(inputs, g=LOW_G)["rebalances"].loc[PERTURB_AT]
-        assert built["c_zero_window_gap"] == 1 and built["c_zero_short_history"] == 0     # the TILT rule agrees
+        assert built["c_zero_window_gap"] == 1 and built["c_zero_short_history"] == 0
         rows = [{k[len("lowrisk_"):]: v for k, v in built.items() if k.startswith("lowrisk_")}]
     else:
         table = tilt.calibrate_lowrisk(inputs, CAL_GRID, 0.99, CAL_START, END)["rebalances"]
@@ -1961,15 +1848,11 @@ def test_window_that_starts_inside_a_gap_is_a_gap_not_leading(path: str) -> None
     for row in rows:
         assert row["ratio_gap_members"] == 1 and row["ratio_rows_gap"] == 13 and row["ratio_rows_leading"] == 0
         assert row["ratio_rows"] == 252 and row["ratio_status"] == "defined_full" and row["ratio_limiting_members"] == 0
-    # Contrast: the first return inside the window (no short flags) would call the 13 NaNs leading rows.
     _, inside = tilt.lowrisk_weights(setup["b"], tilt.member_vols(setup["window"], setup["full"]), window, LOW_G)
     assert inside["ratio_gap_members"] == 0 and inside["ratio_rows_leading"] == 13 and inside["ratio_rows"] == 239
 
 
 def test_new_listing_stays_leading_and_a_later_gap_leaves_it_out() -> None:
-    # (c) LATE_ASSET has no return before the window at the first rebalances from START. Its NaNs before its first
-    # return are leading rows, as before: it stays in the ratio and limits the rows. A gap after its first return
-    # makes it a gap member instead.
     inputs = fixture()
     disappearances, returns, first_return = tilt.prepare(inputs)
     built = tilt.build_targets(inputs, g=LOW_G)
@@ -2005,8 +1888,6 @@ def test_new_listing_stays_leading_and_a_later_gap_leaves_it_out() -> None:
 
 
 def test_no_defined_partial_value_depends_on_a_gap_row() -> None:
-    # (d) A new listing L makes the ratio defined_partial; G has history and a gap, so it is left out. G's present
-    # values and the place of its gap move no weight and no ratio value: only leading rows remove rows.
     names = ["A", "B", "C", "L", "G"]
     base = pd.DataFrame(_window([0.010, 0.015, 0.020, 0.012, 0.030], seed=11), columns=names)
     base.iloc[:100, 3] = np.nan
@@ -2037,8 +1918,6 @@ def test_no_defined_partial_value_depends_on_a_gap_row() -> None:
 
 
 def test_gap_rows_move_nothing_on_the_production_path() -> None:
-    # (d) through calibrate_lowrisk: the GPT fixture with 100 leading closes (defined_partial everywhere) and a gap
-    # in N000. The ratio rows equal those of the run without the gap, and N000's present closes move nothing.
     lead, _ = _gpt_inputs("leading", first=100)
     gap = _nan_prices(lead, 0, slice(200, 203))
     prices = gap.prices.copy()
@@ -2056,9 +1935,6 @@ def test_gap_rows_move_nothing_on_the_production_path() -> None:
 
 
 def test_gaps_and_first_returns_at_or_after_r_change_nothing_at_r() -> None:
-    # R1 for the short flag and the gap rule. GAP_ASSET has a gap at r - 50. S10 is a member from r - 30 without a
-    # close before r, so its first-ever return comes after r. Gaps at rows >= r, or a later or missing first close of
-    # S10, move no weight, no ratio field, and no calibration value at rebalances up to r.
     r = CAL.get_loc(PERTURB_AT)
 
     def case(listed: int, gap: tuple[int, slice] | None = None) -> tilt.TiltInputs:
@@ -2089,10 +1965,7 @@ def test_gaps_and_first_returns_at_or_after_r_change_nothing_at_r() -> None:
         assert {k: result[k] for k in keys} == {k: calibrated[0][k] for k in keys}
 
 
-# Declared signal sets (card m55-signal-sets, O-21 screen) -------------------------------------
-
 def _signed_rank_mean(inputs: tilt.TiltInputs, t: int, names: pd.Index) -> tuple[pd.Series, pd.Series]:
-    """An independent composite at row ``t``: the mean of 2u - 1 over the valid signals, and the valid count."""
     total, count = pd.Series(0.0, index=names), pd.Series(0, index=names)
     for s in inputs.signal_ids:
         values = inputs.signals[s].iloc[t][names].dropna()
@@ -2104,7 +1977,6 @@ def _signed_rank_mean(inputs: tilt.TiltInputs, t: int, names: pd.Index) -> tuple
 
 
 def _sigset(inputs: tilt.TiltInputs, ids: dict[str, str], min_valid: int) -> tilt.TiltInputs:
-    """Rename Family A frames to declared IDs, for example {"S1": FAMILY_A_IDS[0]}."""
     return replace(inputs, signals={new: inputs.signals[old] for new, old in ids.items()},
                    signal_ids=tuple(ids), min_valid=min_valid)
 
@@ -2133,7 +2005,7 @@ def test_one_signal_composite_is_its_signed_rank() -> None:
     names = ["A", "B", "C", "D"]
     row = pd.Series([3.0, 1.0, 2.0, np.nan], index=names)
     c, counts = tilt.composite_scores({"S1": row}, pd.Series(True, index=names), signal_ids=("S1",), min_valid=1)
-    assert c.tolist() == [1.0, -1.0, 0.0, 0.0]                  # D has no value: c = 0, counted as few signals
+    assert c.tolist() == [1.0, -1.0, 0.0, 0.0]
     assert counts == {"c_zero": 2, "c_zero_few_signals": 1, "c_zero_short_history": 0, "c_zero_window_gap": 0,
                       "c_zero_natural": 1}
 
@@ -2142,7 +2014,7 @@ def test_one_signal_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
     inputs = _sigset(fixture(), {"S1": FAMILY_A_IDS[0]}, tilt.half_rule(1))
     calls = _tilt_calls(monkeypatch, inputs)
     built = calls["built"]
-    assert (built["rebalances"]["c_zero_few_signals"] >= 1).all()      # FEW_ASSET has no S1 value
+    assert (built["rebalances"]["c_zero_few_signals"] >= 1).all()
     for date in built["targets"]["cw"].index:
         b, c, _, pinned = calls[date]
         t = CAL.get_loc(date) - 1
@@ -2155,14 +2027,14 @@ def test_one_signal_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_three_signals_with_min_valid_two() -> None:
     names = ["A", "B", "C", "D"]
-    rows = {"X": pd.Series([4.0, 3.0, 2.0, 1.0], index=names),       # ranks 1, 1/3, -1/3, -1
-            "Y": pd.Series([np.nan, 1.0, 3.0, 2.0], index=names),    # among B, C, D: -1, 1, 0
-            "Z": pd.Series([np.nan, np.nan, 1.0, 2.0], index=names)} # among C, D: -1, 1
+    rows = {"X": pd.Series([4.0, 3.0, 2.0, 1.0], index=names),
+            "Y": pd.Series([np.nan, 1.0, 3.0, 2.0], index=names),
+            "Z": pd.Series([np.nan, np.nan, 1.0, 2.0], index=names)}
     c, counts = tilt.composite_scores(rows, pd.Series(True, index=names), signal_ids=("X", "Y", "Z"), min_valid=2)
-    assert c["A"] == 0.0                                       # one valid value: below min_valid
+    assert c["A"] == 0.0
     assert c["B"] == pytest.approx((1.0 / 3.0 - 1.0) / 2.0, abs=1e-15)
     assert c["C"] == pytest.approx((-1.0 / 3.0 + 1.0 - 1.0) / 3.0, abs=1e-15)
-    assert c["D"] == 0.0                                       # (-1 + 0 + 1) / 3: a natural zero
+    assert c["D"] == 0.0
     assert counts == {"c_zero": 2, "c_zero_few_signals": 1, "c_zero_short_history": 0, "c_zero_window_gap": 0,
                       "c_zero_natural": 1}
 
@@ -2183,7 +2055,6 @@ def test_s_style_signal_set_runs_end_to_end(monkeypatch: pytest.MonkeyPatch, low
     result = tilt.run_index_tilt(inputs, g=LOW_G)
     for book in tilt.BOOKS:
         assert_frame_equal(result["targets"][book], targets[book], check_exact=True)
-    # The low-risk book uses no signal: run_index_tilt and calibrate_lowrisk pass the set through unchanged.
     assert_frame_equal(result["targets"]["lowrisk"], low_built["targets"]["lowrisk"], check_exact=True)
     for key, run in result["runs"].items():
         assert set(run) == {*tilt.BOOKS, "lowrisk", "active", "lowrisk_active"}
@@ -2194,17 +2065,17 @@ def test_s_style_signal_set_runs_end_to_end(monkeypatch: pytest.MonkeyPatch, low
 
 
 @pytest.mark.parametrize(("signal_ids", "keys", "min_valid"), [
-    (("S1", "S4"), ("S1",), 1),                    # a declared signal has no frame
-    (("S1",), ("S1", "S4"), 1),                    # a frame is not declared
-    (FAMILY_A_IDS, FAMILY_A_IDS, 0),               # min_valid of 0
-    (FAMILY_A_IDS, FAMILY_A_IDS, 7),               # min_valid above the set size
+    (("S1", "S4"), ("S1",), 1),
+    (("S1",), ("S1", "S4"), 1),
+    (FAMILY_A_IDS, FAMILY_A_IDS, 0),
+    (FAMILY_A_IDS, FAMILY_A_IDS, 7),
     (("S1",), ("S1",), 2),
-    (FAMILY_A_IDS, FAMILY_A_IDS, 4.0),             # min_valid is not an integer
+    (FAMILY_A_IDS, FAMILY_A_IDS, 4.0),
     (FAMILY_A_IDS, FAMILY_A_IDS, True),
-    ((), (), 1),                                   # an empty set
-    (("S1", "S1"), ("S1",), 1),                    # duplicate IDs
-    (["S1"], ("S1",), 1),                          # not a tuple
-    ((1,), (1,), 1),                               # not a string
+    ((), (), 1),
+    (("S1", "S1"), ("S1",), 1),
+    (["S1"], ("S1",), 1),
+    ((1,), (1,), 1),
 ])
 def test_signal_set_refusals(signal_ids, keys, min_valid) -> None:
     base = fixture()
@@ -2222,8 +2093,6 @@ def test_default_set_with_missing_family_a_frame_refuses() -> None:
     with pytest.raises(RunnerStop, match="signal_set_invalid"):
         tilt.build_targets(replace(base, signals=signals))
 
-
-# Half-spread override (card m55-confirm, trial family v1 amendment 3) ------------------------
 
 NEW_SUMMARY_KEYS = ("trades", "slippage")
 
@@ -2270,7 +2139,7 @@ def test_quote_rule_gives_the_half_spread_or_the_first_reason() -> None:
                                   "quote_crossed")
     assert values.iloc[0]["valid"] == pytest.approx(10_000.0 * 0.2 / 20.0)
     assert values.iloc[0]["locked"] == 0.0
-    assert values.iloc[0]["wide"] == pytest.approx(10_000.0 * 10.0 / 20.0)      # no clip
+    assert values.iloc[0]["wide"] == pytest.approx(10_000.0 * 10.0 / 20.0)
     assert reasons.iloc[0].to_dict() == {"valid": None, "locked": None, "wide": None, "no_row": "no_quote_row",
                                          "missing": "quote_missing", "bid_only": "quote_one_sided",
                                          "ask_only": "quote_one_sided", "zero_bid": "quote_nonpositive",
@@ -2328,7 +2197,6 @@ def test_a_wide_half_spread_at_r_minus_1_raises_the_spread_cost_at_r(full_run: d
 
 @pytest.mark.parametrize("offset, changes", [(0, False), (1, False), (-1, True)])
 def test_a_quote_change_at_r_or_later_leaves_the_cost_at_r(offset: int, changes: bool) -> None:
-    """R1: the rate at row r uses the half-spread at r - 1 only."""
     inputs = fixture(stop=True)
     r = pd.Timestamp("2001-05-31")
     position = inputs.prices.index.get_loc(r)

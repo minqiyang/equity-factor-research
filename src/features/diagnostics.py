@@ -1,10 +1,3 @@
-"""Diagnostic helpers for research factor panels.
-
-This module measures relationships among already-prepared factor panels. It
-does not select factors, train models, define strategy logic, connect to a
-backtest, fetch data, or make profitability claims.
-"""
-
 from __future__ import annotations
 
 import math
@@ -35,37 +28,6 @@ def factor_correlation_matrix(
     method: str = "pearson",
     min_periods: int = 1,
 ) -> pd.DataFrame:
-    """Compute pairwise correlations between aligned factor panels.
-
-    Each factor panel is flattened into an aligned date-asset vector. Pairwise
-    correlations use only overlapping non-missing observations for each factor
-    pair. Missing values are not filled, and panels are not sorted, reindexed,
-    normalized, or otherwise transformed.
-
-    The output is diagnostic research infrastructure. It is not a trading
-    strategy, backtest integration, factor-selection rule, or profitability
-    claim.
-
-    Args:
-        factors: Non-empty mapping of factor names to numeric date-indexed
-            asset panels.
-        method: Correlation method. Supported values are ``"pearson"`` and
-            ``"spearman"``.
-        min_periods: Minimum number of overlapping valid observations required
-            for each factor pair.
-
-    Returns:
-        Square DataFrame indexed and columned by factor names in insertion
-        order.
-
-    Raises:
-        TypeError: If ``factors`` or ``min_periods`` have invalid types, or a
-            factor panel fails shared validation.
-        ValueError: If ``factors`` is empty, panels are misaligned, ``method``
-            is unsupported, ``min_periods`` is less than 1, or any factor pair
-            has too few overlapping valid observations.
-    """
-
     if not isinstance(factors, dict):
         raise TypeError("factors must be a dict of factor name to DataFrame")
 
@@ -193,8 +155,6 @@ def factor_rank_information_coefficient(
     *,
     min_periods: int = 2,
 ) -> pd.Series:
-    """Compute per-date cross-sectional Rank IC using Spearman correlation."""
-
     result = factor_information_coefficient(
         factor,
         forward_returns,
@@ -296,8 +256,6 @@ def segment_aware_bartlett_long_run_variance(
 
 
 def mde_from_long_run_variance(lrv: float, count: int, z: float) -> float:
-    """Minimum detectable mean ``z * sqrt(lrv / count)``; ``NaN`` when undefined."""
-
     if not math.isfinite(lrv) or lrv <= 0.0 or count < 1:
         return math.nan
     return float(z * math.sqrt(lrv / count))
@@ -565,37 +523,6 @@ def probability_of_backtest_overfitting(
     holding_periods: int = 0,
     embargo_periods: int = 0,
 ) -> dict[str, Any]:
-    """Bailey, Borwein, Lopez de Prado, and Zhu Probability of Backtest Overfitting (PBO).
-
-    Computes PBO using Combinatorially Symmetric Cross-Validation (CSCV) or
-    Combinatorial Purged Cross-Validation (CPCV) when holding_periods or embargo_periods > 0.
-    The input matrix of returns represents N strategy variants observed across T periods.
-    The T periods are split into S contiguous non-overlapping blocks. For each
-    combination of S/2 in-sample (IS) blocks, the best performing strategy is
-    selected by Sharpe ratio. Its out-of-sample (OOS) Sharpe ratio rank percentile omega
-    is evaluated against all N strategies.
-
-    PBO is the empirical probability that the in-sample optimal strategy performs below
-    the median out-of-sample (omega <= 0.5).
-
-    Args:
-        returns_matrix: 2D DataFrame of shape (T, N) where T >= 2 * n_splits and N >= 2.
-            Must contain finite numeric values.
-        n_splits: Number of contiguous blocks (S). Must be an even integer >= 4. Default is 16.
-        risk_free_rate: Benchmark or risk-free return subtracted in Sharpe ratio calculation.
-
-    Returns:
-        Dictionary containing:
-            - 'pbo': Probability of Backtest Overfitting (float in [0, 1]).
-            - 'prob_loss': Probability of out-of-sample loss for the IS optimal strategy.
-            - 'n_splits': S.
-            - 'n_combinations': Number of IS/OOS combinations (C(S, S/2)).
-            - 'mean_relative_rank': Average OOS relative rank percentile.
-            - 'median_relative_rank': Median OOS relative rank percentile.
-            - 'mean_is_sharpe': Average IS Sharpe ratio of the selected strategies.
-            - 'mean_oos_sharpe': Average OOS Sharpe ratio of the selected strategies.
-    """
-
     if not isinstance(returns_matrix, pd.DataFrame):
         raise TypeError("returns_matrix must be a pandas DataFrame")
 
@@ -656,7 +583,6 @@ def probability_of_backtest_overfitting(
     for is_idx in combinations:
         oos_idx = tuple(all_blocks.difference(is_idx))
 
-        # IS statistics
         is_n = block_counts[list(is_idx)].sum()
         is_sum = block_sums[list(is_idx)].sum(axis=0)
         is_sum_sq = block_sum_sqs[list(is_idx)].sum(axis=0)
@@ -669,7 +595,6 @@ def probability_of_backtest_overfitting(
         best_strategy = int(np.argmax(is_sr))
         is_sharpes.append(float(is_sr[best_strategy]))
 
-        # OOS statistics
         oos_n = block_counts[list(oos_idx)].sum()
         oos_sum = block_sums[list(oos_idx)].sum(axis=0)
         oos_sum_sq = block_sum_sqs[list(oos_idx)].sum(axis=0)
@@ -683,7 +608,6 @@ def probability_of_backtest_overfitting(
         oos_sharpes.append(float(best_oos_sr))
         oos_losses.append(bool(best_oos_sr <= 0.0))
 
-        # Relative rank of best_strategy in OOS Sharpe distribution
         strictly_worse = (oos_sr < best_oos_sr).sum()
         equal = (oos_sr == best_oos_sr).sum() - 1
         rank = 1.0 + strictly_worse + 0.5 * equal

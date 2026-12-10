@@ -1,12 +1,3 @@
-"""Synthetic rule v2 snapshot harness for the M4.8 Stage A suites.
-
-The M4.7 fake vendor (``tests/m4_7_snapshot_support.py``) serves a 2018-2021
-business-day calendar, so the carried seal v1 window ``[2019-07-31,
-2020-07-31)`` applies unchanged. The harness writes the carry record from the
-committed seal v1 documents, runs the real retrieval path, and builds curated
-membership files on request. No test opens a network connection.
-"""
-
 from __future__ import annotations
 
 import csv
@@ -59,8 +50,6 @@ def dividend_row(row: int, value: float, unadjusted: float | None = None) -> dic
 
 
 class HarnessV2(Harness):
-    """Drive the retrieval CLI into a rule v2 snapshot with the carried seal."""
-
     def __init__(self, tmp_path: Path, monkeypatch, snapshot_id: str = "V2", vendor: Vendor | None = None) -> None:
         super().__init__(tmp_path, monkeypatch, snapshot_id, vendor or Vendor(CAL2))
         self.clock.value = RETRIEVED_V2
@@ -84,7 +73,6 @@ class HarnessV2(Harness):
 
 def write_curated(directory: Path, *, supplement: Iterable[dict[str, str]] = (),
                   changes: Iterable[dict[str, str]] = (), anchors: Iterable[dict[str, str]] = ()) -> None:
-    """Write the three curation files with the plan 2.3 columns; missing cells are blank."""
     directory.mkdir(parents=True, exist_ok=True)
     for name, columns, rows in ((m4_8_membership.SUPPLEMENT_FILE, m4_8_membership.SUPPLEMENT_COLUMNS, supplement),
                                 (m4_8_membership.CHANGES_FILE, m4_8_membership.CHANGE_COLUMNS, changes),
@@ -115,7 +103,6 @@ def snapshot_v2(tmp_path: Path, monkeypatch, name: str, entries: list[dict[str, 
                 listed: Iterable[dict[str, Any]] = (), delisted: Iterable[dict[str, Any]] = (), build: bool = True,
                 curated: dict[str, Any] | None = None, d0_pre: date = D0_PRE, spy: list[dict[str, Any]] | None = None,
                 requested: Iterable[str] = ()) -> HarnessV2:
-    """Retrieve a rule v2 snapshot with ``SPY.US`` on every row, write curated files, and run the universe build."""
     from research.m4_7_universe_build import build_universe
 
     harness = HarnessV2(tmp_path, monkeypatch, snapshot_id=name)
@@ -144,7 +131,6 @@ def snapshot_v2(tmp_path: Path, monkeypatch, name: str, entries: list[dict[str, 
 
 
 def side_file(snapshot_dir: Path, table: str, code: str, partition: str) -> pd.DataFrame | None:
-    """A partition file of the snapshot by manifest role, or ``None`` when the role holds no file."""
     import json
 
     entry_record = json.loads((snapshot_dir / "manifest.json").read_bytes())["entries"][f"{table}/{code}"]

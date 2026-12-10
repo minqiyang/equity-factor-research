@@ -1,28 +1,3 @@
-"""Point-in-time S&P 500 universe build for M4.7 (plan sections 1.5, 1.6, 2).
-
-Reads a private snapshot in the Appendix A layout through manifest roles with
-SHA-256 verification (S7) and writes the security master, the per-entry
-interval results, the M4.4 interval CSV, one discovery panel per permanent ID
-with a ``split_factor`` column, the panel inventory, and the build manifest.
-
-Bar dates come only from ``dates/<CODE>.US.parquet`` through
-``read_bar_dates``; price values, split rows, and dividend rows come only from
-discovery partitions. No holdout partition, quarantine file, or raw vendor
-response is opened. Every refusal is typed and counted; nothing is filled,
-clipped, or repaired (R6).
-
-A rule v2 snapshot (M4.8 plan 2.2, 2.5, 2.7) has two discovery sides around the
-carried seal. Every value-reading check runs on one side (SL-1): the pre side
-anchors seal-touching codes at their last pre-side bar (SL-2, SL-3), seal gaps
-split identity (SL-4, SL-5), the benchmark follows the same rules (SL-6), and
-per-ID panels are written per side. The curated membership supplement joins
-the vendor table (M-1..M-7), a curated identity boundary starts a new permanent
-ID where a successor code carries a predecessor's bars (M-5a(c)), and the build
-takes ``D0_pre`` from the membership census to fix the two discovery segments.
-
-Run as ``python -m research.m4_7_universe_build --snapshot-id <ID> [--d0-pre YYYY-MM-DD]``.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -97,17 +72,8 @@ NO_BARS_CAPPED = ("no_containing_episode:no_vendor_bars:", "no_containing_episod
                   "no_containing_episode:no_bars_in_interval")
 
 
-# ---------------------------------------------------------------- snapshot access
-
-
 @dataclass
 class Snapshot:
-    """A snapshot directory, its manifest, its partition rule, and the sealed window and ``calendar_source``.
-
-    ``access_log`` records the table, code, side, and path of every discovery
-    partition opened through ``read_discovery`` (plan 2.2).
-    """
-
     root: Path
     manifest: dict[str, Any]
     holdout_end: date
@@ -130,7 +96,6 @@ class Snapshot:
 
     @property
     def sides(self) -> tuple[str, ...]:
-        """Discovery partition roles: ``discovery`` under rule v1, the two side files under rule v2."""
         return ("discovery",) if self.partition_rule == PARTITION_RULE_V1 else SIDES
 
     def entry(self, table: str, code: str) -> dict[str, Any] | None:
@@ -145,15 +110,9 @@ class Snapshot:
         return "" if entry is None else str(entry.get("partition_statuses", {}).get(side, ""))
 
     def evidence_valid(self, table: str, code: str, side: str = "discovery") -> bool:
-        """``retrieved`` with a valid discovery partition: readable corporate-action evidence."""
         return self.status(table, code) == "retrieved" and self.discovery_status(table, code, side) == "valid"
 
     def read_discovery(self, table: str, code: str, side: str = "discovery") -> pd.DataFrame | None:
-        """The discovery partition of ``table`` for ``code`` on ``side``, or ``None`` when it has no valid file.
-
-        A side the snapshot's rule does not define refuses ``partition_side_invalid``,
-        so a rule v2 consumer names the side it opens.
-        """
         if side not in self.sides:
             raise SnapshotRefusal("partition_side_invalid", f"{side} under {self.partition_rule}")
         entry = self.entry(table, code)
@@ -164,7 +123,6 @@ class Snapshot:
         return _parquet(read_authorized_bytes(self.root, record["path"], self.manifest), record["path"])
 
     def has_later_row(self, code: str) -> bool:
-        """R3-A4: any split or dividend row of ``code`` dated on or after ``holdout_start`` (a date-only flag)."""
         return any((self.entry(table, code) or {}).get("has_row_on_or_after_holdout_start", False)
                    for table in ("splits", "dividends"))
 
@@ -189,7 +147,6 @@ def _parquet(payload: bytes, name: str, columns: list[str] | None = None) -> pd.
 
 
 def read_bar_dates(snapshot: Snapshot, code: str) -> pd.DatetimeIndex | None:
-    """Bar dates of ``code`` from its ``dates/`` sidecar only, hash-verified (plan 5.4 step 4)."""
     entry = snapshot.entry("eod", code)
     if entry is None or "dates" not in entry.get("authorized_files", {}):
         return None
@@ -216,7 +173,6 @@ def request_list(snapshot: Snapshot, membership: pd.DataFrame | None = None) -> 
 
 
 def discovery_inputs_sha256(snapshot: Snapshot, membership: pd.DataFrame | None = None) -> str:
-    """SHA-256 over the discovery-scope inputs every derived artifact depends on (S7)."""
     files = snapshot.manifest.get("files", {})
     head = [files.get(key, {}).get("sha256") for key in ("calendar", "membership", "symbols_listed", "symbols_delisted")]
     head.append(snapshot.manifest["snapshot"].get("components_retrieved_utc_date"))
@@ -234,7 +190,6 @@ def discovery_inputs_sha256(snapshot: Snapshot, membership: pd.DataFrame | None 
 
 
 def read_derived_json(root: Path | str, relative: str) -> dict[str, Any]:
-    """A derived JSON artifact of an earlier stage; a missing file is the typed ``derived_artifact_missing``."""
     path = Path(root) / relative
     if not path.is_file():
         raise SnapshotRefusal("derived_artifact_missing", relative)
@@ -271,7 +226,6 @@ def parquet_bytes(frame: pd.DataFrame) -> bytes:
 
 
 def discovery_window(calendar: pd.DatetimeIndex, holdout_end: date) -> tuple[int, int, int]:
-    """Rule v1: ``(i_H, D0, D_last)`` as rows of the full calendar (M4.7 plan 4.1)."""
     i_h = int(calendar.searchsorted(pd.Timestamp(holdout_end)))
     resets = scheduled_reset_rows(calendar)
     d_last = int(resets[-1]) if len(resets) else len(calendar) - 1
@@ -300,7 +254,6 @@ class Segment:
 
 
 def reset_in_month(calendar: pd.DatetimeIndex, day: date) -> int:
-    """The scheduled reset row in the calendar month of ``day`` (plan 2.4 rule 6)."""
     resets = scheduled_reset_rows(calendar)
     month = pd.Timestamp(day).to_period("M")
     inside = [int(r) for r in resets if calendar[r].to_period("M") == month]
@@ -310,7 +263,6 @@ def reset_in_month(calendar: pd.DatetimeIndex, day: date) -> int:
 
 
 def segment_ic_resets(calendar: pd.DatetimeIndex, segment: Segment) -> np.ndarray:
-    """The scheduled resets in ``[first_reset_row, last_ic_reset_row]``: the segment's IC months (T-SEG-3)."""
     resets = scheduled_reset_rows(calendar)
     return resets[(resets >= segment.first_reset_row) & (resets <= segment.last_ic_reset_row)]
 
@@ -349,7 +301,6 @@ def discovery_segments(
 
 
 def normalize_name(value: Any) -> str:
-    """``name_normalization_v1``: casefold, strip punctuation and corporate suffixes, drop a leading ``the``."""
     if not isinstance(value, str):
         return ""
     tokens = re.sub(r"[^\w\s]", " ", value.casefold()).split()
@@ -361,7 +312,6 @@ def normalize_name(value: Any) -> str:
 
 
 def normalized_eod_subreason(status: str) -> str:
-    """C57: drop ``unavailable:``, replace ``:`` with ``_``; a retrieved code without calendar bars is typed."""
     if status == "retrieved":
         return "retrieved_no_calendar_bars"
     return status.removeprefix("unavailable:").replace(":", "_")
@@ -375,13 +325,8 @@ def _blank(value: Any) -> bool:
     return value is None or (isinstance(value, float) and value != value) or value == ""
 
 
-# ---------------------------------------------------------------- episode checks (plan 2.2)
-
-
 @dataclass
 class EpisodeCheck:
-    """Outcome of the last-bar, in-span, cumulative, and gap checks for one episode."""
-
     split_basis: str
     outcome: str
     refusal: str | None
@@ -402,7 +347,6 @@ class EpisodeCheck:
 
 
 def dividend_amounts(dividends: pd.DataFrame | None, split_dates: pd.DatetimeIndex) -> pd.DataFrame:
-    """Per dividend row: ``value`` and the C74/C81 ``amount`` (``unadjustedValue`` basis; NaN when undefined)."""
     if dividends is None or dividends.empty:
         return pd.DataFrame({"date": pd.DatetimeIndex([]), "value": [], "amount": []})
     amounts = []
@@ -432,14 +376,6 @@ def evaluate_episode(
     final: bool,
     gap_split_after: bool,
 ) -> EpisodeCheck:
-    """Run the plan 2.2 checks on one episode's on-calendar discovery bars.
-
-    ``bars`` holds ``close`` and ``adjusted_close`` indexed by date;
-    ``in_span_splits`` and ``post_splits`` hold ``date`` and ``ratio`` (the
-    split rows attributed to the episode and every discovery split row of the
-    code after its last bar); ``dividends`` holds the code's discovery
-    dividend rows with ``value`` and ``amount``.
-    """
     close = bars["close"].to_numpy(dtype=float)
     adjusted = bars["adjusted_close"].to_numpy(dtype=float)
     dates = pd.DatetimeIndex(bars.index)
@@ -550,9 +486,6 @@ def evaluate_episode(
     return check
 
 
-# ---------------------------------------------------------------- build
-
-
 @dataclass
 class Episode:
     code: str
@@ -584,18 +517,10 @@ def _episodes(rows: np.ndarray, code: str, role: str) -> list[Episode]:
 
 
 def _seal_gaps(a: np.ndarray, b: np.ndarray, hs_row: int, he_row: int) -> np.ndarray:
-    """Bar-date gaps ``(a, b)`` with an endpoint inside ``[hs_row, he_row)`` or spanning it (SL-5)."""
     return (b - a > 1) & (((a >= hs_row) & (a < he_row)) | ((b >= hs_row) & (b < he_row)) | ((a < hs_row) & (b >= he_row)))
 
 
 def seal_gap_split(eps: list[Episode], hs_row: int, he_row: int) -> tuple[list[Episode], int]:
-    """``seal_gap_identity_split_v1``: split E1 episodes at seal gaps; return the episodes and the split count.
-
-    E5 cannot evaluate a gap with an endpoint in the seal, so such a gap starts
-    a new permanent ID. The count includes E1 breaks whose gap touches the seal
-    (a ticker reused inside the seal). Episodes are renumbered in date order and
-    keep their E1 episode as ``parent``.
-    """
     split: list[Episode] = []
     count = 0
     for position, ep in enumerate(eps):
@@ -609,13 +534,6 @@ def seal_gap_split(eps: list[Episode], hs_row: int, he_row: int) -> tuple[list[E
 
 
 def identity_boundary_split(eps: list[Episode], boundary_rows: list[int]) -> list[Episode]:
-    """``curated_identity_boundary_v1``: split episodes at curated boundary rows.
-
-    Each boundary row must be a bar of the code with an earlier bar, else the
-    build refuses ``identity_boundary_invalid``. Pieces keep their E1 parent and
-    carry ``identity_segment``, the number of boundaries at or before their
-    first bar, so SL-5 never attaches one interval across a boundary.
-    """
     if not boundary_rows:
         return eps
     bars = np.concatenate([ep.rows for ep in eps]) if eps else np.array([], dtype=int)
@@ -644,7 +562,6 @@ def _date(calendar: pd.DatetimeIndex, row: int | None) -> str:
 
 
 def interval_keys(frame: pd.DataFrame, records: list[dict[str, Any]]) -> list[str]:
-    """C76 keys: ``<quote(code)>/<StartDate>/<EndDate or open>/<n>`` or ``raw_row/<index>``."""
     keys, seen = [], {}
     raw_rows = frame["raw_row"].tolist() if "raw_row" in frame else list(range(len(frame)))
     for record, row, raw_row in zip(records, frame.to_dict(orient="records"), raw_rows):
@@ -659,11 +576,6 @@ def interval_keys(frame: pd.DataFrame, records: list[dict[str, Any]]) -> list[st
 
 
 def build_universe(snapshot_dir: Path | str, d0_pre: date | None = None) -> dict[str, Any]:
-    """Run plan 1.6 steps 1-7 on the snapshot and write every universe artifact.
-
-    A rule v2 snapshot needs ``d0_pre`` (the membership census output) to fix
-    its two segments; a rule v1 snapshot ignores it.
-    """
     snapshot = Snapshot.open(snapshot_dir)
     root = snapshot.root
     calendar = snapshot.calendar()
@@ -730,7 +642,6 @@ def build_universe(snapshot_dir: Path | str, d0_pre: date | None = None) -> dict
             eps, seal_splits[code] = seal_gap_split(eps, hs_row, i_h)
             episodes[code] = identity_boundary_split(eps, boundaries.get(code, []))
 
-    # Entries: typed outcomes, boundary rows, and E2 per interval (C52, C60, C62).
     starts_by_date: dict[date, list[tuple[str, str]]] = {}
     for record, row in zip(records, membership.to_dict(orient="records")):
         if record["start"] is not None:
@@ -803,7 +714,6 @@ def build_universe(snapshot_dir: Path | str, d0_pre: date | None = None) -> dict
             entry["resolution"] = "resolved"
             entry["episode"] = touched[0]
             touched[0].intervals.append(entry)
-            # SL-5: an interval over a seal gap attaches to each split ID by date.
             for position, ep in enumerate(touched[1:], start=2):
                 piece = {**entry, "interval_id": f"{key}#seal_split_{position}", "evidence": [], "seal_piece": True,
                          "start_date": _date(calendar, ep.first), "start": calendar[ep.first].date()}
@@ -815,7 +725,6 @@ def build_universe(snapshot_dir: Path | str, d0_pre: date | None = None) -> dict
                 entries.append(piece)
                 entry = piece
 
-    # Code-level rules E3-E6 (C60); rule E5 reads discovery values and attributed split rows, one side at a time.
     split_frames = {code: {side: (snapshot.read_discovery("splits", code, side)
                                   if snapshot.evidence_valid("splits", code, side) else None)
                            for side in snapshot.sides} for code in roles}
@@ -873,10 +782,8 @@ def build_universe(snapshot_dir: Path | str, d0_pre: date | None = None) -> dict
         ep = e.pop("episode")
         if ep is not None and e["resolution"] == "resolved":
             e["permanent_id"] = ep.permanent_id
-            # A piece that ends at a seal gap ends by identity split (SL-5), never by a disappearance.
             e["exit_class"] = "seal_gap_identity_split" if e.get("seal_split_end") else exit_class(ep.last, e["R_exit"], d_last)
 
-    # Step 6: split-basis, in-span, cumulative, and gap checks; panel write (C45, C55, C67, C72, C73, C82).
     panel_root = root / PANEL_DIR
     for side in snapshot.sides:
         shutil.rmtree(panel_root / side, ignore_errors=True)
@@ -1014,7 +921,6 @@ def build_universe(snapshot_dir: Path | str, d0_pre: date | None = None) -> dict
         if load_symbol_splits(panel_root, pid) is not None:
             raise SnapshotRefusal("panel_split_table_present", pid)
 
-    # Outputs: interval results, interval CSV (round-tripped), security master, inventory, build manifest.
     interval_frame = _interval_frame(entries, calendar)
     interval_csv = _constituent_csv(entries)
     outputs = {
@@ -1075,7 +981,6 @@ def _v2_build_fields(
     snapshot: Snapshot, calendar: pd.DatetimeIndex, segments: tuple[Segment, ...], d0_pre: date | None,
     roles: dict[str, str],
 ) -> dict[str, Any]:
-    """Rule v2 build-manifest fields: segments, validation rules, volume basis, and the access log."""
     volume_basis = {code: str((snapshot.entry("eod", code) or {}).get("pre_side_volume_basis", "absent"))
                     for code in roles}
     opens: dict[str, int] = {}
@@ -1105,7 +1010,6 @@ def _v2_build_fields(
 
 
 def exit_class(last_bar: int, r_exit: int, d_last: int) -> str:
-    """C54: exactly one class per resolved interval."""
     if last_bar >= d_last:
         return "index_removal_still_trading"
     if last_bar < r_exit:
@@ -1114,7 +1018,6 @@ def exit_class(last_bar: int, r_exit: int, d_last: int) -> str:
 
 
 def _member_days(entry: dict[str, Any], spans: list[tuple[int, int]], n_rows: int) -> int:
-    """Member-days inside the discovery spans ``[first, last]`` (one span under rule v1, one per segment under v2)."""
     m_out = n_rows if entry["m_out"] is None else entry["m_out"]
     return sum(max(0, min(m_out, last + 1) - max(entry["m_in"], first)) for first, last in spans)
 
@@ -1123,7 +1026,6 @@ def _set_rows(
     entry: dict[str, Any], rs: int, re_: int, end: date | None, resets: np.ndarray, d_last: int, n_rows: int,
     spans: list[tuple[int, int]], bar_rows: np.ndarray,
 ) -> None:
-    """Boundary rows of a seal-split interval piece ``[rs, re_)`` (SL-5), by the rules of the vendor entries."""
     exit_reset = None if end is None else _first_reset_at_or_after(resets, re_ + 1)
     entry.update(rs=rs, re=re_, m_in=rs + 1, m_out=None if end is None else re_ + 1,
                  R_entry=_first_reset_at_or_after(resets, rs + 1), R_exit=d_last if exit_reset is None else exit_reset,
@@ -1152,7 +1054,6 @@ def _discovery_bars(
 
 
 def _e3_fires(code_entries: list[dict[str, Any]], eps: list[Episode]) -> bool:
-    """E3: two differently named entries whose own spans hold bars of one E1 episode (C87 for copies)."""
     by_key = {e["interval_id"]: e for e in code_entries}
     for e in code_entries:
         if e["duplicate_of"]:
@@ -1176,11 +1077,6 @@ def _e5_fires(
     sides: list[tuple[int, int, pd.DataFrame | None, pd.DataFrame | None]],
     calendar: pd.DatetimeIndex,
 ) -> tuple[bool, int]:
-    """E5 over each in-episode gap whose endpoints lie on one discovery side ``[lo, hi)`` (SL-4).
-
-    ``sides`` holds ``(lo, hi, eod_frame, split_frame)`` per side. A gap with an
-    endpoint outside every side (a holdout row) is skipped and counted.
-    """
     skipped = 0
     for ep in eps:
         gaps = np.flatnonzero(np.diff(ep.rows) > 1)
@@ -1221,7 +1117,6 @@ def _new_counters() -> dict[str, Any]:
 
 
 def residual_bucket(residual: float | None) -> str:
-    """Failing-pair residual bucket; an undefined residual (undefined amount) counts above 0.15."""
     if residual is None:
         return ">0.15"
     return "(1e-3,1e-2]" if residual <= 1e-2 else "(1e-2,0.15]" if residual <= 0.15 else ">0.15"
@@ -1312,7 +1207,6 @@ def _constituent_csv(entries: list[dict[str, Any]]) -> pd.DataFrame:
 
 
 def _round_trip_intervals(path: Path, entries: list[dict[str, Any]], calendar: pd.DatetimeIndex) -> None:
-    """Step 5: the M4.4 loader and mask are the oracle for ``m_in`` and ``m_out`` (T-UNI-12)."""
     resolved = [e for e in entries if e["resolution"] == "resolved"]
     if not resolved:
         return
@@ -1351,9 +1245,6 @@ def _master_frame(
                     if ep.permanent_id and e["permanent_id"] == ep.permanent_id),
             })
     return pd.DataFrame(rows, columns=list(MASTER_COLUMNS))
-
-
-# ---------------------------------------------------------------- command line
 
 
 def snapshot_dir_from_args(args: argparse.Namespace) -> Path:

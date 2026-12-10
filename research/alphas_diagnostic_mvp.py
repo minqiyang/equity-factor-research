@@ -72,8 +72,6 @@ ALPHA_WARMUP_PERIODS = 25
 
 @dataclass(frozen=True)
 class AlphasDiagnosticConfig:
-    """Frozen diagnostic settings for the price-volume alpha pipeline."""
-
     manifest_path: Path = DEFAULT_MANIFEST_PATH
     rebalance_frequency: str = "ME"
     top_n: int = 5
@@ -90,8 +88,6 @@ def calculate_alpha_factor(
     factor_id: str,
     panels: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
-    """Compute one classical price-volume alpha on companion OHLCV panels."""
-
     if factor_id == ALPHA_001:
         return alpha_001(panels["close"], panels["returns"])
     if factor_id == ALPHA_002:
@@ -114,8 +110,6 @@ def run_alphas_diagnostic_mvp(
     experiment_log_path: Path | None = None,
     write_outputs: bool = True,
 ) -> dict[str, Any]:
-    """Run the 50-stock price-volume alpha diagnostic and optionally write reports."""
-
     experiment_log_path = (
         resolve_experiment_log_path(
             report_path,
@@ -211,8 +205,6 @@ def run_alphas_diagnostic_mvp(
 
 
 def write_alphas_experiment_log(*, result: dict[str, Any]) -> dict[str, object]:
-    """Write a deterministic JSON log for the price-volume alpha diagnostic."""
-
     config: AlphasDiagnosticConfig = result["config"]
     first_backtest: BacktestResult = result["factors"][ALPHA_001]["backtest"]
     factor_metrics = {
@@ -315,8 +307,6 @@ def write_alphas_experiment_log(*, result: dict[str, Any]) -> dict[str, object]:
 
 
 def write_report(*, result: dict[str, Any]) -> None:
-    """Write the consolidated diagnostic evidence summary."""
-
     report_path = Path(result["report_path"])
     report_path.parent.mkdir(parents=True, exist_ok=True)
     config: AlphasDiagnosticConfig = result["config"]
@@ -448,8 +438,6 @@ def main(
     report_path: Path = DEFAULT_REPORT_PATH,
     experiment_log_path: Path | None = None,
 ) -> None:
-    """Run the price-volume alpha diagnostic with default settings."""
-
     run_alphas_diagnostic_mvp(
         report_path=report_path,
         experiment_log_path=experiment_log_path,

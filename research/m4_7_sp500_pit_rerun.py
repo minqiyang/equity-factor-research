@@ -1,26 +1,3 @@
-"""M4.7 S&P 500 point-in-time rerun: decision layer (stage a-0) and runner (stage b-1).
-
-Stage a-0 delivers the halves split, sign stability, the minimum detectable
-effect of an IC series, and the decision gate (plan sections 6.8 and 6.9).
-Stage b-1 binds a frozen registration to a snapshot, recomputes the support
-from the loaded panels, runs both factor families on member-only engine frames
-over one continuous evaluation window, and writes the report, the JSON
-sidecar, and the trials JSONL (plan sections 4, 6, 7.3, Appendix E).
-
-Registration v2 applies support v2 (``asset_level_holding_period_support_exclusion_v1``):
-a missing bar or an unevidenced disappearance removes only the affected asset
-from the reset whose holding period needs that bar, through the evaluation
-mask ``E = S_mask & ~X``. The v1 registration and its outputs stay unchanged as
-history; this runner refuses them at ``schema_version``.
-
-Every Class I reason of plan section 4.5 stops the run before inference with
-``stopped_before_inference``; the trial records written so far stay in the
-JSONL. Every figure is ``DIAGNOSTIC_ONLY``.
-
-Run as ``python -m research.m4_7_sp500_pit_rerun --snapshot-id <ID>
---registration-sha256 <hash> [--registration <path>] [--output-dir <dir>]``.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -144,7 +121,6 @@ def split_halves(values: pd.Series) -> tuple[pd.Series, pd.Series]:
 
 
 def sign_stability(ic: pd.Series, *, min_half: int = MIN_HALF_MONTHS) -> bool | None:
-    """True when both halves have a positive mean; ``None`` when a half has fewer than ``min_half`` months."""
     first, second = split_halves(ic)
     if len(second) < min_half:
         return None
@@ -152,17 +128,12 @@ def sign_stability(ic: pd.Series, *, min_half: int = MIN_HALF_MONTHS) -> bool | 
 
 
 def automatic_lag(count: int) -> int:
-    """The carried Bartlett lag ``floor(4 * (n / 100) ** (2 / 9))`` on the total count."""
     return int(np.floor(4.0 * (count / 100.0) ** (2.0 / 9.0)))
 
 
 def ic_minimum_detectable_effect(
     ic: pd.Series, *, segments: Sequence[str] | None = None, min_months: int = MIN_IC_MONTHS,
 ) -> tuple[float | None, float | None]:
-    """``(MDE_f, MDE_single)`` from the automatic-lag Bartlett LRV; ``None`` when undefined.
-
-    ``segments`` labels each month for ``segment_aware_bartlett_hac_v1`` (registration v3).
-    """
     count = len(ic)
     if count < min_months:
         return None, None
@@ -176,7 +147,6 @@ def ic_minimum_detectable_effect(
 
 
 def decide_gate(factors: Sequence[FactorGateInput], *, kill_reachable_projection: bool) -> dict[str, object]:
-    """Return the first matching outcome of plan section 6.9 with its flags."""
     if len(factors) != FAMILY_A_SIZE:
         raise ValueError(f"family_size_mismatch: decide_gate needs {FAMILY_A_SIZE} Family A factors")
     survivors = [f for f in factors if f.reject and f.mean_ic > 0.0]
@@ -204,9 +174,6 @@ def decide_gate(factors: Sequence[FactorGateInput], *, kill_reachable_projection
         "kill_reachable_projection": bool(kill_reachable_projection),
         "power_status": power_status,
     }
-
-
-# ---------------------------------------------------------------- registered protocol (plan 6.1, Appendix C)
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -352,9 +319,6 @@ SNAPSHOT_DIGESTS = ("manifest_sha256", "discovery_inputs_sha256", "interval_csv_
 
 
 
-# ---------------------------------------------------------------- registration v3 (M4.8 plan 6)
-
-
 REGISTRATION_V3_PATH = REPOSITORY_ROOT / "docs/preregistrations/m4_8_sp500_pit_rerun_v3.json"
 REPORT_V3 = "reports/m4_8_sp500_pit_rerun_v3.md"
 SIDECAR_V3 = "reports/experiment_logs/m4_8_sp500_pit_rerun_v3.json"
@@ -424,22 +388,12 @@ SNAPSHOT_DIGESTS_V3 = ("manifest_sha256", "discovery_inputs_sha256", "seal_carry
 
 
 class RunnerStop(Exception):
-    """A Class I reason of plan section 4.5: the run stops before inference."""
-
     def __init__(self, reason: str, detail: str = "", trial: str | None = None) -> None:
         self.reason, self.detail, self.trial = reason, detail, trial
         super().__init__(f"{reason}: {detail}" if detail else reason)
 
 
 def check_registration(doc: dict[str, Any]) -> dict[str, dict[str, float]]:
-    """T-REG-1: refuse a registration that departs from the implemented protocol; return its cost cases.
-
-    Fixed sections must equal ``REGISTERED``; run-specific values (snapshot
-    digests, the holdout and discovery dates, the O-3 choice, and the owner
-    values under O-1 and O-6) are checked for type and range. A registration
-    other than v2 that binds support v2 refuses ``support_contract_retired``
-    (M4.8 plan 4.1); a v3 document goes to ``check_registration_v3``.
-    """
     support = doc.get("common_support")
     if (doc.get("schema_version") != REGISTERED["schema_version"] and isinstance(support, dict)
             and support.get("contract") == SUPPORT_CONTRACT):
@@ -488,7 +442,6 @@ def check_registration(doc: dict[str, Any]) -> dict[str, dict[str, float]]:
 
 
 def _check_costs_and_objective(doc: dict[str, Any], refuse) -> dict[str, dict[str, float]]:
-    """The owner values under O-1 and O-6, carried unchanged by registration v3."""
     costs = doc.get("costs", {})
     if set(costs) != set(COST_CASES) or any(set(case) != {"transaction_cost_bps", "slippage_bps"}
                                             for case in costs.values()):
@@ -513,7 +466,6 @@ def _canonical_sha256(value: Any) -> str:
 
 
 def family_hashes(doc: dict[str, Any]) -> dict[str, str]:
-    """Canonical JSON SHA-256 of the Family A and Family B definitions (M4.8 plan 6.3)."""
     return {family: _canonical_sha256(doc["families"][family]) for family in ("A", "B")}
 
 
@@ -522,14 +474,6 @@ def _strict_iso(value: Any) -> date | None:
 
 
 def check_registration_v3(doc: dict[str, Any], *, v2_path: Path = REGISTRATION_PATH) -> dict[str, dict[str, float]]:
-    """T-REG3-1: refuse a v3 registration that departs from the implemented protocol; return its cost cases.
-
-    Fixed sections equal ``REGISTERED_V3``; Family A and B hash to the
-    registration v2 definitions; each segment carries its anchor row, first
-    reset, last IC reset, and last book row with the seal between them; the
-    bound snapshot digests are 64-hex strings (``verify_bound_hashes`` checks
-    them against files).
-    """
     def refuse(field: str) -> None:
         raise RunnerStop("registration_invalid", field)
 
@@ -592,7 +536,6 @@ def check_registration_v3(doc: dict[str, Any], *, v2_path: Path = REGISTRATION_P
 
 
 def bound_paths_v3(root: Path, census_json: Path) -> dict[str, Path]:
-    """The file behind each registered v3 digest; ``discovery_inputs_sha256`` is recomputed, never read."""
     membership = root / "membership"
     return {"manifest_sha256": root / "manifest.json", "seal_carry_sha256": root / SEAL_CARRY_FILE,
             "security_master_sha256": root / SECURITY_MASTER, "interval_csv_sha256": root / INTERVAL_CSV,
@@ -607,7 +550,6 @@ def bound_paths_v3(root: Path, census_json: Path) -> dict[str, Path]:
 
 
 def verify_bound_hashes(doc: dict[str, Any], paths: dict[str, Path]) -> None:
-    """Stage G binding: every registered v3 file digest equals the SHA-256 of its file."""
     for key in SNAPSHOT_DIGESTS_V3:
         if key == "discovery_inputs_sha256":
             continue
@@ -616,21 +558,12 @@ def verify_bound_hashes(doc: dict[str, Any], paths: dict[str, Path]) -> None:
             raise _stale(key.removesuffix("_sha256"))
 
 
-# ---------------------------------------------------------------- snapshot binding (C64, S7, plan 2.4 and 4.5)
-
-
 def _stale(artifact: str) -> RunnerStop:
     return RunnerStop("derived_artifact_stale", artifact)
 
 
 def bind_snapshot(snapshot_dir: Path, registration: dict[str, Any], census_json: Path,
                   seal_record: Path) -> dict[str, Any]:
-    """Every check that precedes ``load_eod_cohort_panels``; returns the bound inputs.
-
-    Hash bindings to the registration, the discovery-input and panel-hash
-    check, the terminal binding, the asset-level support file, the holdout
-    seal, and the ``panel_split_table_present`` re-check (C64).
-    """
     try:
         snapshot = Snapshot.open(snapshot_dir)
     except SnapshotRefusal as exc:
@@ -687,7 +620,6 @@ def bind_snapshot(snapshot_dir: Path, registration: dict[str, Any], census_json:
 
 
 def load_member_panels(bound: dict[str, Any]) -> dict[str, Any]:
-    """Load the member panels plus ``SPY.US#E1`` and build the research panels on ``C_disc``."""
     snapshot, root = bound["snapshot"], bound["snapshot"].root
     full = snapshot.calendar()
     i_h, d0, _ = discovery_window(full, snapshot.holdout_end)
@@ -711,10 +643,6 @@ def load_member_panels(bound: dict[str, Any]) -> dict[str, Any]:
 
 
 def recompute_support(bound: dict[str, Any], loaded: dict[str, Any], registration: dict[str, Any]):
-    """Recompute ``X`` and the evaluation window from the loaded panel's missing-value pattern (plan 4.5).
-
-    The digest covers ``max_reset_to_reset_rows``, so one comparison checks both.
-    """
     prices = loaded["research"]["adjusted_close"]
     bars = pd.DataFrame(np.isfinite(prices.to_numpy(dtype=float)), index=loaded["calendar"], columns=prices.columns)
     support = snapshot_support(loaded["calendar"], bound["snapshot"].holdout_end.isoformat(),
@@ -725,16 +653,11 @@ def recompute_support(bound: dict[str, Any], loaded: dict[str, Any], registratio
     return support
 
 
-# ---------------------------------------------------------------- signals, labels, and IC trials (plan 2.5, 4.6)
-
-
 def equal_weight_signal(e_mask: pd.DataFrame) -> pd.DataFrame:
-    """The equal-weight PIT benchmark signal: 1.0 on the evaluation mask, missing elsewhere (plan 2.5)."""
     return e_mask.astype(float).where(e_mask)
 
 
 def family_b_alphas(research: dict[str, pd.DataFrame], s_mask: pd.DataFrame) -> dict[str, pd.DataFrame | Exception]:
-    """The 52 alphas on field panels masked with ``S_mask``, masked again; a failure is kept as its exception."""
     masked = {field: research[field].where(s_mask) for field in FAMILY_B_FIELDS}
     out: dict[str, pd.DataFrame | Exception] = {}
     for alpha_id in ALPHA_IDS:
@@ -749,7 +672,6 @@ def family_b_composites(
     research: dict[str, pd.DataFrame], s_mask: pd.DataFrame, alphas: dict[str, pd.DataFrame],
     labels: pd.DataFrame, ic_resets: tuple[int, ...], rebalance_dates: pd.DatetimeIndex, horizon: int,
 ) -> dict[str, pd.DataFrame]:
-    """The eleven composites fitted on terminal-aware labels keyed by ``t = r - 1`` (plan 6.3)."""
     masked = {field: research[field].where(s_mask) for field in FAMILY_B_FIELDS}
     history = pd.DataFrame({alpha_id: monthly_rank_ic(alphas[alpha_id], labels, ic_resets)["rank_ic"]
                             for alpha_id in ALPHA_IDS})
@@ -764,11 +686,6 @@ def family_b_composites(
 
 def ic_labels(prices: pd.DataFrame, e_mask: pd.DataFrame, schedule: SupportSchedule, ic_resets: tuple[int, ...],
               events: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Terminal-aware labels on the evaluation mask with the label-bar guard (plan 4.6).
-
-    ``E`` holds only assets with a bar on every row of their holding period, so
-    a guard reason means the support and the loaded panels disagree: Class I.
-    """
     labels, records = reset_to_reset_labels(prices, e_mask, schedule.reset_rows, ic_resets,
                                             events if len(events) else None)
     if len(records) and int(records[["missing_execution_bar", "missing_horizon_end_bar"]].to_numpy().sum()):
@@ -785,7 +702,6 @@ def ic_labels(prices: pd.DataFrame, e_mask: pd.DataFrame, schedule: SupportSched
 
 
 def coverage_loss(signal: pd.DataFrame, e_mask: pd.DataFrame, ic_resets: tuple[int, ...]) -> dict[str, Any]:
-    """``coverage_loss_f``: evaluated assets per IC month whose factor value at ``r - 1`` is missing."""
     rows = [r - 1 for r in ic_resets]
     eligible = e_mask.iloc[rows].to_numpy(dtype=bool)
     finite = signal.iloc[rows].notna().to_numpy() & eligible
@@ -796,7 +712,6 @@ def coverage_loss(signal: pd.DataFrame, e_mask: pd.DataFrame, ic_resets: tuple[i
 
 def ic_evaluation(signal: pd.DataFrame, labels: pd.DataFrame, e_mask: pd.DataFrame,
                   ic_resets: tuple[int, ...]) -> dict[str, Any]:
-    """The primary Rank IC test of one factor with halves, MDE, and coverage loss (plan 4.6, 6.4, 6.8)."""
     months = monthly_rank_ic(signal, labels, ic_resets)
     valid = months[months["status"] == "valid"]
     ic = pd.Series(valid["rank_ic"].to_numpy(dtype=float), index=pd.DatetimeIndex(valid["reset_date"]))
@@ -817,9 +732,6 @@ def ic_evaluation(signal: pd.DataFrame, labels: pd.DataFrame, e_mask: pd.DataFra
         "finite_pair_count_by_month": dict(zip((d.date().isoformat() for d in months["reset_date"]),
                                                months["finite_pair_count"].tolist())),
     }
-
-
-# ---------------------------------------------------------------- books (plan 4.3, 4.4)
 
 
 def run_book(
@@ -881,7 +793,6 @@ def book_halves(net: pd.Series, boundary: str | None) -> dict[str, Any]:
 
 
 def book_statistics(result: Any, book: str, boundary: str | None = None) -> tuple[dict[str, Any], pd.Series]:
-    """Daily statistics over the measured rows ``[d0, d_last]``, the terminal-row record of plan 4.3, and the halves."""
     net = result.returns.iloc[1:]
     held = (result.net_holdings if book == "long_short" else result.holdings).iloc[-1]
     test = return_test_statistics(net, periods_per_year=252)
@@ -903,11 +814,6 @@ def book_trial(
     cost: dict[str, float], intervals: pd.DataFrame, events: pd.DataFrame, spy: pd.Series, spy_daily: pd.Series,
     equal_weight: pd.Series | None, objective: dict[str, Any], boundary: str | None = None,
 ) -> tuple[dict[str, Any], pd.Series | None]:
-    """One book trial: a Class II error becomes a ``failed`` record; a Class I reason raises ``RunnerStop`` (plan 4.5).
-
-    Returns the trial fields and the daily net returns on ``Mrows`` (``None``
-    when the trial failed).
-    """
     try:
         result = run_book(book, prices, signal, calendar, window, intervals=intervals, events=events, cost=cost,
                           benchmark=spy if book == "long_only" else None)
@@ -920,7 +826,6 @@ def book_trial(
 
 def _book_trial_fields(fields: dict[str, Any], net: pd.Series, book: str, *, spy_daily: pd.Series,
                        equal_weight: pd.Series | None, objective: dict[str, Any]) -> dict[str, Any]:
-    """Budget flags and, for the long-only book, excess over SPY and the equal-weight benchmark."""
     fields["status"] = "evaluated"
     fields["max_drawdown_within_budget"] = fields["pooled_max_drawdown"] <= objective["max_drawdown_budget"][book]
     if book == "long_only":
@@ -938,7 +843,6 @@ def _book_trial_fields(fields: dict[str, Any], net: pd.Series, book: str, *, spy
 
 
 def excess_metrics(net: pd.Series, reference: pd.Series) -> dict[str, Any]:
-    """Excess total return, tracking error, and information ratio over a reference on the measured rows."""
     if not net.index.equals(reference.index):
         raise ValueError("excess_rows_misaligned: book and reference measured rows differ")
     excess = net - reference
@@ -950,7 +854,6 @@ def excess_metrics(net: pd.Series, reference: pd.Series) -> dict[str, Any]:
 
 
 def cpcv_family(columns: dict[str, pd.Series | None], rows: pd.DatetimeIndex, holding: int) -> dict[str, Any]:
-    """One CPCV/PBO family on ``Mrows``: failed columns omitted and counted (plan 4.4, 6.7)."""
     completed = {k: v for k, v in columns.items() if v is not None}
     base = {"columns_completed": len(completed), "pbo_columns_missing_failed": len(columns) - len(completed),
             "n_splits": CPCV_SPLITS, "holding_periods": holding, "embargo_periods": CPCV_EMBARGO,
@@ -971,9 +874,6 @@ def cpcv_family(columns: dict[str, pd.Series | None], rows: pd.DatetimeIndex, ho
     return {**base, "status": "available", **{k: summary[k] for k in (
         "pbo", "prob_loss", "n_combinations", "mean_purged_samples", "mean_embargoed_samples",
         "mean_is_sharpe", "mean_oos_sharpe")}}
-
-
-# ---------------------------------------------------------------- run (plan 7.3 b-1)
 
 
 def _clean(value: Any) -> Any:
@@ -1240,7 +1140,6 @@ def _execute(state: dict[str, Any], trials: _Trials, registration: dict[str, Any
 
 
 def _by_tables(primary: dict[str, dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
-    """BY within each family and over the union (plan 6.6)."""
     try:  # the family partition refuses unless each family's distinct trials equal its declared size
         by_family = summarize_multiple_testing(_for_summary(list(primary.values())), family_sizes=FAMILY_SIZES,
                                                statistic_key="ic_test")
@@ -1258,7 +1157,6 @@ def _summarize_families(
     nets: dict[tuple[str, str, str], pd.Series | None], measured: pd.DatetimeIndex, spy_daily: pd.Series,
     horizon: int, projection: dict[str, Any], decision_key: str,
 ) -> None:
-    """CPCV, DSR, haircuts, the family tables, and the gate from the primary IC and book trials (plan 6.7-6.9)."""
     state["cpcv"] = {
         f"{family}_{kind}": cpcv_family(
             {f: (nets[(f, book, "primary")] if kind == "long_short" or nets[(f, book, "primary")] is None
@@ -1325,22 +1223,8 @@ def _summarize_families(
 
 
 
-# ---------------------------------------------------------------- registration v3: segment execution (M4.8 plan 2.5, 4.9, 6.4-6.6)
-
-
 @dataclass(frozen=True)
 class SegmentRun:
-    """One discovery segment's loaded side inputs (M4.8 plan 2.5, 7).
-
-    ``segment`` is a ``discovery_segments`` record with rows on
-    ``full_calendar`` (``segment_id``, ``side``, ``anchor_row``,
-    ``first_reset_row``, ``last_ic_reset_row``, ``last_book_row``,
-    ``feature_floor_row``, ``feature_ceiling_row``). ``fields`` are that side's
-    loaded panels on rows ``[feature_floor_row, last_book_row]``: member
-    permanent IDs plus ``SPY.US#E1``. ``events`` are the side's accepted
-    seven-field terminal events and ``master`` the security master.
-    """
-
     segment: Any
     full_calendar: pd.DatetimeIndex
     fields: dict[str, pd.DataFrame]
@@ -1350,7 +1234,6 @@ class SegmentRun:
 
 
 def _segment_calendar(run: SegmentRun, registered: dict[str, Any], holdout: dict[str, Any]) -> pd.DatetimeIndex:
-    """B-1, B-2, SL-7 guards: one side, no seal row, registered rows; returns the segment calendar."""
     seg = run.segment
     if not (seg.feature_floor_row <= seg.anchor_row < seg.first_reset_row <= seg.last_ic_reset_row
             < seg.last_book_row <= seg.feature_ceiling_row) or seg.anchor_row != seg.first_reset_row - 1:
@@ -1374,12 +1257,6 @@ def _segment_calendar(run: SegmentRun, registered: dict[str, Any], holdout: dict
 
 def segment_support(run: SegmentRun, registered: dict[str, Any], holdout: dict[str, Any],
                     horizon: int | None) -> dict[str, Any]:
-    """The per-segment support before labels and signals (B-1, 4.1, 4.6): one side's inputs only.
-
-    Returns the segment calendar, assets, research panels, SPY, prices, bars,
-    intervals, events, schedule, IC resets, and the residual disappearances.
-    ``horizon`` None skips the reset-span check, which only label horizons need.
-    """
     seg = run.segment
     calendar = _segment_calendar(run, registered, holdout)
     columns = set(run.fields["adjusted_close"].columns)
@@ -1414,13 +1291,12 @@ def segment_support(run: SegmentRun, registered: dict[str, Any], holdout: dict[s
 
 
 def prepare_segment(run: SegmentRun, registered: dict[str, Any], holdout: dict[str, Any], horizon: int) -> dict[str, Any]:
-    """Every per-segment computation before inference (B-1, B-5, 4.1, 4.2, 4.6): one side's inputs only."""
     seg = run.segment
     support = segment_support(run, registered, holdout, horizon)
     calendar, assets, research, spy, prices = (support[k] for k in ("calendar", "assets", "research", "spy", "prices"))
     intervals, events, schedule, residual = (support[k] for k in ("intervals", "events", "schedule", "residual"))
     ic_resets, unmeasured = support["ic_resets"], support["ic_months_unmeasured"]
-    if residual:  # census rule R3-4 requires an empty residual; Branch R is dormant (plan 4.6, 4.7)
+    if residual:
         raise RunnerStop("residual_unevidenced_disappearance", f"{seg.segment_id}: {len(residual)} held-possible stops")
     labels, label_records = reset_to_reset_labels(prices, schedule.s_mask, schedule.reset_rows, ic_resets,
                                                   events if len(events) else None, typed=True)
@@ -1439,7 +1315,7 @@ def prepare_segment(run: SegmentRun, registered: dict[str, Any], holdout: dict[s
         failed = ValueError("parent_alpha_failed: every composite needs the 52 alphas")
         signals["B"].update({c: failed for c in FAMILY_B_COMPOSITES})
     else:
-        try:  # B-5: one builder call per segment on that segment's inputs
+        try:
             signals["B"].update(family_b_composites(research, s_mask, alphas, labels, ic_resets, rebalances, horizon))
         except (ValueError, ArithmeticError, KeyError) as exc:
             signals["B"].update({c: exc for c in FAMILY_B_COMPOSITES})
@@ -1476,7 +1352,6 @@ def _segment_months(segment: dict[str, Any], signal: pd.DataFrame) -> pd.DataFra
 
 
 def ic_evaluation_v3(signals: Sequence[pd.DataFrame], segments: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    """The concatenated IC test with ``segment_id`` (B-4, 6.4, 6.5); per-segment figures are descriptive."""
     months = pd.concat([_segment_months(seg, signal) for seg, signal in zip(segments, signals)])
     valid = months[months["status"] == "valid"]
     ic = pd.Series(valid["rank_ic"].to_numpy(dtype=float), index=pd.DatetimeIndex(valid["reset_date"]))
@@ -1547,7 +1422,6 @@ def segment_book_trial(
     spy_daily: pd.Series, equal_weight: pd.Series | None, objective: dict[str, Any], boundary: str | None = None,
     top_pct: float = TOP_PCT,
 ) -> tuple[dict[str, Any], pd.Series | None]:
-    """One book trial: one engine call per segment over ``[anchor_row, last_book_row]`` (T-SEG-4)."""
     try:
         results = [run_book(book, seg["prices"], signal.where(seg["schedule"].evaluation_mask), seg["calendar"],
                             seg["window"], intervals=seg["intervals"], events=seg["events"], cost=cost,
@@ -1561,25 +1435,17 @@ def segment_book_trial(
 
 
 def prior_exposure_windows(seal_record: Path = SEAL_V1_RECORD) -> tuple[tuple[str, date, date], ...]:
-    """The prior exposures seal v1 records (plan 6.6), as ``(kind, start, end)``."""
     record = json.loads(Path(seal_record).read_bytes())
     return tuple((item["kind"], *(date.fromisoformat(part) for part in item["window"].split(".."))) for item in
                  record["prior_exposures"])
 
 
 def exposure_overlap(dates: Sequence[date], windows: Sequence[tuple[str, date, date]]) -> dict[str, float]:
-    """The carried ``prior_exposure_overlap`` fraction: months whose reset date lies inside each window."""
     return {kind: (sum(start <= d <= end for d in dates) / len(dates)) if dates else 0.0
             for kind, start, end in windows}
 
 
 def factor_exposure(valid: pd.DataFrame, factor_id: str, windows: Sequence[tuple[str, date, date]]) -> dict[str, Any]:
-    """T-EXP-1: per-segment overlap of one Family A factor's valid IC months and the unexposed pre subsample.
-
-    The subsample holds the pre-segment valid months whose horizon row precedes
-    the earliest exposure start; its statistics are reported only at 30 or more
-    months and stay descriptive.
-    """
     cutoff = min(start for _, start, _ in windows)
     per_segment = {sid: exposure_overlap([d.date() for d in part["reset_date"]], windows)
                    for sid, part in valid.groupby("segment_id", sort=False)}
@@ -1602,14 +1468,6 @@ def run_segments(
     seal_v1_record: Path | str = SEAL_V1_RECORD, snapshot_dir: Path | str | None = None,
     census_json: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Run registration v3 on loaded segments and write the v3 report, sidecar, and trials JSONL.
-
-    The Class I and output rules of ``run_rerun`` carry: a stop before the
-    first trial writes nothing. Given ``snapshot_dir`` (and ``census_json``),
-    ``bind_snapshot_v3`` binds the registration and ``load_segment_runs``
-    builds ``runs`` from the per-side files; given ``runs`` (synthetic
-    segments), both steps are skipped.
-    """
     out = Path(output_dir)
     registration_bytes = Path(registration_path).read_bytes()
     actual = sha256_bytes(registration_bytes)
@@ -1647,16 +1505,6 @@ def run_segments(
 
 
 def bind_snapshot_v3(snapshot_dir: Path, registration: dict[str, Any], census_json: Path) -> dict[str, Any]:
-    """Every registration v3 check that precedes a panel load (plan 6.1, Stage G; seam I-1).
-
-    A rule v2 snapshot; the registered file digests, including the per-side
-    panel inventory and the build manifest, so the frozen universe and every
-    panel digest are bound (M48B-A1-M02); the recomputed discovery inputs; the
-    current terminal projection, inventory, and build manifest; every panel
-    hash; the carried seal window against the registration; and no split table
-    beside a side panel. The inventory used downstream is parsed from the
-    verified bytes.
-    """
     try:
         snapshot = Snapshot.open(snapshot_dir)
     except SnapshotRefusal as exc:
@@ -1723,21 +1571,10 @@ def _refuse_split_sources(root: Path, records: Sequence[dict[str, Any]]) -> None
 
 
 def load_segment_runs(bound: dict[str, Any]) -> tuple[list[SegmentRun], dict[str, list[str]]]:
-    """One ``SegmentRun`` per segment from the bound inventory's panel files for its side (SL-1, B-1; seam I-1).
-
-    The loader opens the EOD files the registered inventory names, whose hashes
-    ``bind_snapshot_v3`` verified, and ``_refuse_split_sources`` runs again just
-    before each load, so the loader's split discovery finds no table (C64). The
-    returned access log, which census v3 rule R3-9 reads, is the set of side
-    directories of the opened EOD paths (A2-B-ADV-1). Fields keep rows up to the
-    segment's last book row; ``_segment_calendar`` refuses any row on the other
-    side or in the seal.
-    """
     return load_side_runs(bound, read_engine_events(bound["snapshot"].root))
 
 
 def load_side_runs(bound: dict[str, Any], events: pd.DataFrame) -> tuple[list[SegmentRun], dict[str, list[str]]]:
-    """``load_segment_runs`` with the engine events supplied by the caller (Milestone 5 step 4 passes none)."""
     root, calendar = bound["snapshot"].root, bound["calendar"]
     intervals = load_constituent_intervals_csv(root / INTERVAL_CSV).data
     master = pd.read_csv(root / SECURITY_MASTER, dtype=str, keep_default_na=False)
@@ -1892,9 +1729,6 @@ def _execute_v3(state: dict[str, Any], trials: _Trials, registration: dict[str, 
             f: books[f"{f}|long_short|primary"].get("mean_daily_net_return") for f in FAMILY_A_IDS}}}
 
 
-# ---------------------------------------------------------------- report (plan 6.9, 7.3; Appendix E)
-
-
 def _fmt(value: Any, digits: int = 6) -> str:
     if value is None:
         return "undefined"
@@ -1906,7 +1740,6 @@ def _fmt(value: Any, digits: int = 6) -> str:
 
 
 def _render_results(sidecar: dict[str, Any], decision_key: str) -> list[str]:
-    """Family tables, Family A books, benchmarks, CPCV, DSR, and the gate of a completed run."""
     lines: list[str] = []
     for family in ("A", "B"):
         rows = sidecar["families"][family]["rows"]
@@ -1981,7 +1814,6 @@ def _render_results(sidecar: dict[str, Any], decision_key: str) -> list[str]:
 
 
 def render_report(sidecar: dict[str, Any]) -> str:
-    """The markdown report: header, assumptions, breadth, labels, families, books, PBO, and the gate."""
     header = sidecar.get("header", {})
     lines = [
         "# M4.7 S&P 500 PIT Rerun (registration v2, asset-level support)",
@@ -2054,7 +1886,6 @@ def render_report(sidecar: dict[str, Any]) -> str:
 
 
 def render_report_v3(sidecar: dict[str, Any]) -> str:
-    """The registration v3 report: ceiling, segments, residual, sensitivity, looks, exposure, then the results."""
     header = sidecar.get("header", {})
     lines = [
         "# M4.8 S&P 500 PIT Rerun (registration v3, two discovery segments)",

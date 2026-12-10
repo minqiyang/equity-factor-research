@@ -1,18 +1,3 @@
-"""Cross-sectional factor neutralization and risk factor orthogonalization.
-
-This module provides cross-sectional neutralization utilities for research factor
-panels. It removes unwanted market, sector, industry, or style risk exposures
-(such as market beta, size, or volatility) via cross-sectional OLS regression or
-group-demeaning per date:
-
-    y_t = X_t * beta_t + epsilon_t
-
-where the residual epsilon_t represents the pure, risk-neutralized factor.
-
-The functions transform feature panels; they do not place trades, connect to a
-broker, execute orders, or make profitability claims.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -24,20 +9,6 @@ from features.operators import validate_panel_data
 
 
 def cross_sectional_demean(factor: pd.DataFrame) -> pd.DataFrame:
-    """Subtract the cross-sectional mean across assets for each date.
-
-    For each date, the cross-sectional mean of non-missing factor values is
-    subtracted from each valid asset, producing a dollar-neutral factor panel
-    where the cross-sectional sum equals 0.0. Missing values remain ``NaN``.
-
-    Args:
-        factor: Factor DataFrame indexed by increasing dates with assets as columns.
-
-    Returns:
-        DataFrame of cross-sectional demeaned factor scores with the same shape,
-        index, and columns as ``factor``.
-    """
-
     panel = validate_panel_data(factor, name="factor")
     row_mean = panel.mean(axis=1)
     return panel.sub(row_mean, axis=0)
@@ -50,46 +21,11 @@ def cross_sectional_neutralize(
     add_intercept: bool = True,
     min_assets: int = 2,
 ) -> pd.DataFrame:
-    """Orthogonalize a factor panel against one or more risk factor panels.
-
-    For each date t, performs a cross-sectional Ordinary Least Squares (OLS)
-    regression of the factor y_t on the risk factors X_t:
-
-        y_t = X_t * beta_t + epsilon_t
-
-    The residual epsilon_t is strictly orthogonal to all columns in X_t (and
-    demeaned if add_intercept=True).
-
-    Assets with missing values in either the target factor or any risk factor
-    are excluded from that date's regression and remain ``NaN`` in the output.
-    Dates with fewer valid assets than required return ``NaN`` for all assets.
-
-    Args:
-        factor: Target factor DataFrame (T dates x N assets).
-        risk_factors: Single DataFrame, sequence of DataFrames, or mapping of
-            names to DataFrames representing risk factor exposures (e.g. Size,
-            Beta, Volatility). Must share identical index and columns with ``factor``.
-        add_intercept: If True (default), includes an intercept term in the
-            regression, which guarantees the residual is cross-sectionally
-            demeaned (mean = 0.0).
-        min_assets: Minimum number of valid assets required on a date to run
-            the regression. Must be at least 2.
-
-    Returns:
-        DataFrame of risk-neutralized residuals with the same shape, index, and
-        columns as ``factor``.
-
-    Raises:
-        TypeError: If inputs fail DataFrame or panel validation.
-        ValueError: If risk factor panels do not match ``factor`` shape or index.
-    """
-
     if isinstance(min_assets, bool) or not isinstance(min_assets, int) or min_assets < 2:
         raise ValueError("min_assets must be an integer of at least 2")
 
     target_panel = validate_panel_data(factor, name="factor")
 
-    # Normalize risk_factors to a list of DataFrames
     rf_list: list[pd.DataFrame] = []
     if isinstance(risk_factors, pd.DataFrame):
         rf_list = [risk_factors]
@@ -131,7 +67,6 @@ def cross_sectional_neutralize(
         y_row = y_values[row_idx]
         rf_rows = [rf[row_idx] for rf in rf_values]
 
-        # Valid mask across y and all risk factors
         valid = np.isfinite(y_row)
         for rf_row in rf_rows:
             valid &= np.isfinite(rf_row)
@@ -149,7 +84,6 @@ def cross_sectional_neutralize(
         else:
             x_mat = np.column_stack(x_cols)
 
-        # Solve OLS via SVD / least squares
         try:
             beta, residuals, rank, s = np.linalg.lstsq(x_mat, y_valid, rcond=None)
             predicted = np.dot(x_mat, beta)
@@ -165,23 +99,6 @@ def cross_sectional_group_neutralize(
     factor: pd.DataFrame,
     groups: pd.DataFrame | pd.Series | Mapping[str, object],
 ) -> pd.DataFrame:
-    """Demean factor values within discrete industry, sector, or cluster groups.
-
-    For each date and each group, subtracts the group's cross-sectional mean
-    from each constituent asset. The resulting factor has a mean of 0.0 within
-    every group on every date.
-
-    Args:
-        factor: Factor DataFrame indexed by increasing dates with assets as columns.
-        groups: Discrete group identifiers. May be:
-            - A static Mapping / Series of asset -> group label.
-            - A dynamic DataFrame of shape (dates x assets) where each cell is a group label.
-
-    Returns:
-        DataFrame of group-neutralized factor values with the same shape, index,
-        and columns as ``factor``.
-    """
-
     panel = validate_panel_data(factor, name="factor")
     output = pd.DataFrame(np.nan, index=panel.index, columns=panel.columns, dtype=float)
 

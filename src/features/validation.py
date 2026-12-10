@@ -1,11 +1,3 @@
-"""Purged and bounded train/validation/test helpers for research panels.
-
-The split object records the complete source index, explicit sample bounds,
-label intervals, purge decisions, embargo decisions, and feature-history
-requirements. It does not fetch data, choose parameters, run a backtest, or
-make performance claims.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -25,8 +17,6 @@ PanelOrSeries = pd.DataFrame | pd.Series
 
 @dataclass(frozen=True)
 class SplitTransitionMetadata:
-    """Exact gap and embargo dates for one chronological transition."""
-
     transition_name: str
     upstream_split: str
     downstream_split: str
@@ -35,8 +25,6 @@ class SplitTransitionMetadata:
     downstream_embargoed_dates: pd.DatetimeIndex
 
     def as_dict(self) -> dict[str, object]:
-        """Return deterministic JSON-ready transition metadata."""
-
         return {
             "transition_name": self.transition_name,
             "upstream_split": self.upstream_split,
@@ -62,8 +50,6 @@ class SplitTransitionMetadata:
 
 @dataclass(frozen=True)
 class SplitWindowMetadata:
-    """Auditable date ownership and exclusion metadata for one window."""
-
     split_name: str
     configured_start: pd.Timestamp
     configured_end: pd.Timestamp
@@ -112,8 +98,6 @@ class SplitWindowMetadata:
         return "DIAGNOSTIC_ONLY" if self.has_eligible_labels else "INVALID"
 
     def as_dict(self) -> dict[str, object]:
-        """Return deterministic JSON-ready window metadata."""
-
         return {
             "split_name": self.split_name,
             "configured_start": self.configured_start.isoformat(),
@@ -159,8 +143,6 @@ class SplitWindowMetadata:
 
 @dataclass(frozen=True)
 class TrainValidationTestSplit:
-    """Fully specified chronological split and label-eligibility schedule."""
-
     source_dates: pd.DatetimeIndex
     train: pd.DatetimeIndex
     validation: pd.DatetimeIndex
@@ -184,13 +166,9 @@ class TrainValidationTestSplit:
 
     @property
     def all_dates(self) -> pd.DatetimeIndex:
-        """Return all raw candidate dates in chronological order."""
-
         return self.train.append([self.validation, self.test])
 
     def as_dict(self) -> dict[str, pd.DatetimeIndex]:
-        """Return raw candidate dates keyed by window name."""
-
         return {
             "train": self.train,
             "validation": self.validation,
@@ -198,8 +176,6 @@ class TrainValidationTestSplit:
         }
 
     def eligible_as_dict(self) -> dict[str, pd.DatetimeIndex]:
-        """Return structurally eligible label dates keyed by window name."""
-
         _validate_split(self)
         return {
             name: self.window_metadata[name].eligible_dates
@@ -207,8 +183,6 @@ class TrainValidationTestSplit:
         }
 
     def window_summary(self) -> pd.DataFrame:
-        """Return deterministic per-window audit metadata."""
-
         _validate_split(self)
         source_timezone = (
             None if self.source_dates.tz is None else str(self.source_dates.tz)
@@ -283,8 +257,6 @@ class TrainValidationTestSplit:
         return pd.DataFrame.from_records(records).set_index("split")
 
     def metadata_as_dict(self) -> dict[str, object]:
-        """Return the complete deterministic split audit payload."""
-
         _validate_split(self)
         ledger_records: list[dict[str, object]] = []
         for row in self.label_ledger.itertuples(index=False):
@@ -555,8 +527,6 @@ def split_panel_by_train_validation_test(
     panel_role: Literal["feature"],
     name: str = "panel",
 ) -> dict[str, pd.DataFrame]:
-    """Slice an explicitly identified feature panel on raw candidate axes."""
-
     _validate_split(split)
     if panel_role != "feature":
         raise ValueError(
@@ -577,8 +547,6 @@ def make_price_forward_return_labels(
     *,
     name: str = "values",
 ) -> PanelOrSeries:
-    """Calculate only structurally eligible row-horizon price labels."""
-
     _validate_split(split)
     if split.label_kind != "price_forward_return":
         raise ValueError(
@@ -604,8 +572,6 @@ def mask_label_panel_by_train_validation_test(
     *,
     name: str = "labels",
 ) -> PanelOrSeries:
-    """Mask all non-eligible label rows while preserving the source axis."""
-
     _validate_split(split)
     validated = _validate_panel_or_series(labels, name=name)
     _validate_source_alignment(validated.index, split, name=name)
@@ -627,8 +593,6 @@ def split_label_panel_by_train_validation_test(
     *,
     name: str = "labels",
 ) -> dict[str, PanelOrSeries]:
-    """Slice an already structurally masked target on every raw window axis."""
-
     _validate_split(split)
     validated = _validate_panel_or_series(labels, name=name)
     _validate_source_alignment(validated.index, split, name=name)
@@ -646,8 +610,6 @@ def summarize_label_availability(
     factors: Mapping[str, pd.DataFrame],
     name: str = "labels",
 ) -> pd.DataFrame:
-    """Audit structural target cells and usable factor-label pairs."""
-
     _validate_split(split)
     validated_labels = validate_panel_data(labels, name=name)
     _validate_source_alignment(validated_labels.index, split, name=name)
@@ -727,8 +689,6 @@ def resolve_diagnostic_classification(
         "no_valid_factor_diagnostic_dates"
     ),
 ) -> tuple[str | None, str]:
-    """Combine label availability with realized diagnostic coverage."""
-
     if not isinstance(metric_valid_date_counts, Mapping):
         raise TypeError("metric_valid_date_counts must be a mapping")
     if not metric_valid_date_counts:

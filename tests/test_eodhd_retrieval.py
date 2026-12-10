@@ -1,9 +1,3 @@
-"""Offline tests for ``data.eodhd_retrieval`` (M4.7 plan 1.3, 7.2 a-1: T-RET-1..17).
-
-Every test drives the CLI through the injected transport seam; no test opens
-a network connection.
-"""
-
 from __future__ import annotations
 
 import dataclasses
@@ -103,8 +97,6 @@ def components_body(entries: list[dict] | None = None) -> bytes:
 
 
 class FakeVendor:
-    """Route table keyed by endpoint path; records every full URL it receives."""
-
     def __init__(self) -> None:
         self.urls: list[str] = []
         self.routes: dict[str, object] = {
@@ -158,7 +150,6 @@ class Harness:
         monkeypatch.setenv(TOKEN_ENV, TOKEN)
         self.data_dir = tmp_path / name
         monkeypatch.setenv(DATA_DIR_ENV, str(self.data_dir))
-        # Three synthetic members stand in for the 470..530 band of plan 1.4.
         monkeypatch.setattr(holdout_partition, "BAND", (2, 4))
         monkeypatch.setattr(holdout_partition, "HARD_BAND", (1, 5))
         self.tmp_path = tmp_path
@@ -233,15 +224,10 @@ def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
 
 
 def split_step_bars(split_day: str) -> list[dict]:
-    """A 2-for-1 split: close / adjusted_close steps from 2 to 1 at ``split_day``."""
-
     return [
         bar(day, close=200.0, adjusted=100.0) if day < split_day else bar(day, close=100.0, adjusted=100.0)
         for day in CALENDAR
     ]
-
-
-# ---------------------------------------------------------------- T-RET-1
 
 
 @pytest.mark.parametrize("value", [None, "", "   "])
@@ -258,9 +244,6 @@ def test_t_ret_1_token_absent_exits_2_with_fixed_message(
     assert capsys.readouterr().err.strip() == TOKEN_MISSING_MESSAGE
     assert vendor.urls == []
     assert not (tmp_path / "private").exists()
-
-
-# ---------------------------------------------------------------- T-RET-2
 
 
 def _assert_token_free(text: str | bytes, where: str) -> None:
@@ -324,9 +307,6 @@ def test_t_ret_2_no_written_byte_log_or_stream_holds_the_token(
     assert "token_leak_detected" in capsys.readouterr().err
 
 
-# ---------------------------------------------------------------- T-RET-3
-
-
 def test_t_ret_3_credential_and_entitlement_stop_without_retry(
     harness: Harness, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -375,9 +355,6 @@ def test_t_ret_3_token_bucket_spaces_requests(harness: Harness) -> None:
     assert all(0.5 < value <= 1.0 for value in harness.sleeps)
 
 
-# ---------------------------------------------------------------- T-RET-4
-
-
 def test_t_ret_4_resume_skips_hashed_files_and_refresh_refetches(harness: Harness) -> None:
     harness.full()
     harness.vendor.urls.clear()
@@ -388,9 +365,6 @@ def test_t_ret_4_resume_skips_hashed_files_and_refresh_refetches(harness: Harnes
     assert sorted(harness.vendor.paths()) == sorted(f"eod/{code}" for code in CODES)
 
 
-# ---------------------------------------------------------------- T-RET-5
-
-
 def test_t_ret_5_data_dir_inside_repository_refuses(
     harness: Harness, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -398,9 +372,6 @@ def test_t_ret_5_data_dir_inside_repository_refuses(
     assert harness.run("components", "--data-dir", str(inside)) == 1
     assert "data_dir_inside_repository" in capsys.readouterr().err
     assert harness.vendor.urls == [] and not inside.exists()
-
-
-# ---------------------------------------------------------------- T-RET-6
 
 
 def test_t_ret_6_split_ratio_parsing() -> None:
@@ -426,9 +397,6 @@ def test_t_ret_6_invalid_ratio_quarantines_only_its_partition(harness: Harness, 
     assert harness.frame("splits", "AAA.US", "discovery")["ratio"].tolist() == [2.0]
     assert harness.manifest()["counters"]["splits_holdout_quarantined"] == 1
     assert harness.manifest()["counters"]["splits_discovery_quarantined"] == 1
-
-
-# ---------------------------------------------------------------- T-RET-7
 
 
 def test_t_ret_7_holdout_defect_quarantines_holdout_only_and_sidecar_is_identical(
@@ -457,9 +425,6 @@ def test_t_ret_7_holdout_defect_quarantines_holdout_only_and_sidecar_is_identica
     assert defect.frame("eod", "AAA.US", "dates")["date"].tolist() == list(pd.to_datetime(CALENDAR))
 
 
-# ---------------------------------------------------------------- T-RET-8
-
-
 def test_t_ret_8_components_parse_and_retrieval_date(harness: Harness) -> None:
     entries = [
         {"Code": "AAA", "Name": "A", "StartDate": "1993-12-15", "EndDate": None, "IsActiveNow": 1, "IsDelisted": 0},
@@ -476,7 +441,7 @@ def test_t_ret_8_components_parse_and_retrieval_date(harness: Harness) -> None:
     assert frame["raw_row"].tolist() == [0, 1]
     _, counts = holdout_partition.parse_membership_entries(frame, date(2026, 9, 25))
     assert counts["entry_missing_field"] == 1 and counts["retained"] == 1
-    assert harness.run("components") == 1  # snapshot_file_exists
+    assert harness.run("components") == 1
 
 
 @pytest.mark.parametrize(
@@ -506,9 +471,6 @@ def test_t_ret_8_malformed_or_empty_components_refuse_and_block_the_seal(
     assert "holdout_seal_missing" in capsys.readouterr().err
 
 
-# ---------------------------------------------------------------- T-RET-9
-
-
 @pytest.mark.parametrize("command", ["calendar", "splits", "eod", "dividends"])
 def test_t_ret_9_seal_gated_commands_refuse_before_any_request(
     harness: Harness, capsys: pytest.CaptureFixture[str], command: str
@@ -519,9 +481,6 @@ def test_t_ret_9_seal_gated_commands_refuse_before_any_request(
     assert harness.run(command) == 1
     assert "holdout_seal_missing" in capsys.readouterr().err
     assert harness.vendor.urls == []
-
-
-# ---------------------------------------------------------------- T-RET-10
 
 
 def test_t_ret_10_a_split_with_scale_step_is_accepted_and_loads_with_split_factor(
@@ -587,7 +546,6 @@ def test_t_ret_10_d_interruptions_resume_through_all_in_canonical_order(
         "components", "symbols", "seal", "calendar", "splits", "eod", "dividends", "verify",
     ]
 
-    # Interruption inside splits resumes at splits.
     harness.vendor.routes["splits/BBB.US"] = [Interrupt(), body([])]
     harness.vendor.urls.clear()
     with pytest.raises(Interrupt):
@@ -595,25 +553,21 @@ def test_t_ret_10_d_interruptions_resume_through_all_in_canonical_order(
     assert harness.vendor.paths() == ["eod/GSPC.INDX", "splits/AAA.US", "splits/BBB.US"]
     harness.vendor.routes["eod/CCC.US"] = [Interrupt(), body([bar(day) for day in CALENDAR])]
     harness.vendor.urls.clear()
-    # Interruption inside eod after a resumed splits.
     with pytest.raises(Interrupt):
         harness.run("all")
     assert harness.vendor.paths() == [
         "splits/BBB.US", "splits/CCC.US", "splits/SPY.US", "eod/AAA.US", "eod/BBB.US", "eod/CCC.US",
     ]
-    # Interruption inside eod resumes at eod.
     harness.vendor.routes["div/AAA.US"] = [Interrupt(), body([])]
     harness.vendor.urls.clear()
     with pytest.raises(Interrupt):
         harness.run("all")
     assert harness.vendor.paths() == ["eod/CCC.US", "eod/SPY.US", "div/AAA.US"]
-    # Interruption after eod resumes at dividends.
     harness.vendor.urls.clear()
     assert harness.run("all") == 0
     assert _stage_order(harness.vendor.paths()) == ["div"]
     assert harness.manifest()["verify"]["retrieval_complete"] is True
 
-    # Curated additions follow splits --codes, eod --codes, dividends --codes.
     harness.vendor.routes.update({"eod/NEW.US": body([bar(day) for day in CALENDAR]), "splits/NEW.US": body([]), "div/NEW.US": body([])})
     added = harness.codes_file("NEW.US")
     harness.vendor.urls.clear()
@@ -646,7 +600,6 @@ def test_t_ret_10_e_discovery_split_revision_is_stale_until_eod_refresh(harness:
     assert harness.run("eod", "--refresh", "--codes", harness.codes_file("AAA.US")) == 0
     assert harness.verify()["split_evidence_stale"] == []
 
-    # A stale entry is open, so a plain resumed eod revalidates it (plan 1.3 caching rule).
     harness.vendor.routes["splits/AAA.US"] = body([{"date": "2004-03-01", "split": "2/1"}])
     assert harness.run("splits", "--refresh") == 0
     assert harness.verify()["split_evidence_stale"] == ["AAA.US"]
@@ -697,9 +650,6 @@ def test_t_ret_10_h_quarantined_discovery_split_evidence_fails_discovery_eod_clo
     assert {"dates", "holdout", "quarantine_discovery"} <= set(entry["authorized_files"])
 
 
-# ---------------------------------------------------------------- T-RET-11
-
-
 @pytest.mark.parametrize(
     ("mutate", "reason"),
     [
@@ -729,9 +679,6 @@ def test_t_ret_11_value_defect_in_the_same_position_quarantines_one_partition(ha
     entry = harness.entry("eod", "AAA.US")
     assert entry["partition_statuses"] == {"discovery": "valid", "holdout": "quarantined:bar_values"}
     assert "dates" in entry["authorized_files"]
-
-
-# ---------------------------------------------------------------- T-RET-12
 
 
 @pytest.mark.parametrize("table", ["splits", "dividends"])
@@ -767,9 +714,6 @@ def test_t_ret_12_partition_at_holdout_end_and_discovery_rows_drive_the_check(ha
     assert harness.entry("eod", "BBB.US")["partition_statuses"]["discovery"] == "quarantined:unverified_split"
 
 
-# ---------------------------------------------------------------- T-RET-13
-
-
 def test_t_ret_13_row_without_date_key_is_malformed_response(harness: Harness) -> None:
     rows = [bar(day) for day in CALENDAR]
     del rows[7]["date"]
@@ -801,9 +745,6 @@ def test_t_ret_13_holdout_value_defect_quarantines_holdout_only(harness: Harness
     assert len(load_eod_parquet(harness.path("eod", "AAA.US", "discovery"))) == len(CALENDAR) - FIRST_DISCOVERY
     quarantined = harness.frame("eod", "AAA.US", "quarantine_holdout")
     assert json.loads(quarantined["row_json"][2]) == rows[2]
-
-
-# ---------------------------------------------------------------- T-RET-14
 
 
 def test_t_ret_14_resume_and_completeness(harness: Harness, capsys: pytest.CaptureFixture[str]) -> None:
@@ -839,12 +780,7 @@ def test_t_ret_14_resume_and_completeness(harness: Harness, capsys: pytest.Captu
     assert sorted(harness.vendor.paths()) == sorted(f"eod/{code}" for code in CODES)
 
 
-# ---------------------------------------------------------------- T-RET-15
-
-
 def _gap_bars(gap_rows: int, *, saturday: bool = False) -> list[dict]:
-    """Discovery bars stepping 100 percent in scale across ``gap_rows`` calendar rows."""
-
     start = FIRST_DISCOVERY + 5
     rows = [bar(day) for day in CALENDAR[: start + 1]]
     if saturday:
@@ -880,9 +816,6 @@ def test_t_ret_15_eod_before_calendar_refuses_before_any_request(
     assert harness.run("eod") == 1
     assert "calendar_required_before_eod" in capsys.readouterr().err
     assert harness.vendor.urls == []
-
-
-# ---------------------------------------------------------------- T-RET-16
 
 
 def test_t_ret_16_third_distinct_utc_date_sets_persistent_provider_error(harness: Harness) -> None:
@@ -923,9 +856,6 @@ def test_t_ret_16_third_distinct_utc_date_sets_persistent_provider_error(harness
     harness.vendor.routes["splits/AAA.US"] = body([])
     assert harness.run("splits", "--refresh", "--codes", harness.codes_file("AAA.US")) == 0
     assert harness.entry("splits", "AAA.US")["status"] == "retrieved"
-
-
-# ---------------------------------------------------------------- T-RET-17
 
 
 @pytest.mark.parametrize(
@@ -1013,7 +943,6 @@ def test_t_ret_17_e_corporate_action_refreshes(harness: Harness) -> None:
     assert entry["status"] == "retrieved"
     assert entry["partition_statuses"] == {"discovery": "valid", "holdout": "valid"}
     assert len(harness.frame("splits", "AAA.US", "discovery")) == 0
-    # AAA's eod was validated under the fallback; BBB's zero-row table is unchanged.
     assert harness.verify()["split_evidence_stale"] == ["AAA.US"]
 
 
@@ -1080,9 +1009,6 @@ def test_t_ret_17_g_refresh_ending_in_5xx_writes_nothing(harness: Harness) -> No
     assert harness.verify()["retrieval_complete"] is True
 
 
-# ---------------------------------------------------------------- plan
-
-
 def test_plan_is_offline_and_projects_requests(harness: Harness, capsys: pytest.CaptureFixture[str]) -> None:
     harness.prepare()
     harness.vendor.urls.clear()
@@ -1093,9 +1019,6 @@ def test_plan_is_offline_and_projects_requests(harness: Harness, capsys: pytest.
     assert summary == {"codes": 4, "membership_known": True, "projected_duration_minutes": 0.05, "projected_requests": 16}
     assert len(lines) == 17 and all("api_token" not in line for line in lines)
     assert harness.vendor.urls == []
-
-
-# ---------------------------------------------------------------- repair a2 (candidate ed08d6c)
 
 
 def _windowed_eod(harness: Harness) -> None:
@@ -1116,8 +1039,6 @@ def _last_bar(harness: Harness, code: str) -> str:
 
 
 def test_m47a1_a1_m1_all_refresh_retrieves_the_extended_window(harness: Harness) -> None:
-    """Audit capsule: all --to <later> --refresh after a bounded retrieval."""
-
     _windowed_eod(harness)
     harness.prepare()
     for command in ("splits", "eod", "dividends"):
@@ -1141,7 +1062,6 @@ def test_m47a1_a1_m1_all_refresh_retrieves_the_extended_window(harness: Harness)
     assert harness.run("all", "--to", "2004-06-30") == 0
     assert harness.vendor.urls == []
 
-    # With the window unchanged, --refresh alone still refetches every table.
     assert harness.run("all", "--to", "2004-06-30", "--refresh") == 0
     assert _stage_order(harness.vendor.paths()) == ["splits", "eod", "div"]
     assert len(harness.vendor.urls) == 3 * len(CODES)

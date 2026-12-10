@@ -1,5 +1,3 @@
-"""Feature calculation modules for cross-sectional equity research."""
-
 from features.combination import (
     correlation_discounted_composite,
     equal_weighted_composite,

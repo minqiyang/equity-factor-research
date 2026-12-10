@@ -1,5 +1,3 @@
-"""Independent literal oracles for the accepted synthetic dividend comparison."""
-
 from copy import deepcopy
 from dataclasses import asdict, replace
 from decimal import Decimal
@@ -150,7 +148,6 @@ def test_injected_exact_return_boundary(case, supplied, status):
     ("D47", {"delta": 1e-12}, "comparison_precision_insufficient"),
 ])
 def test_missing_classification_is_insufficient(case, diagnostic, reason):
-    # Conditional contract alternatives: production always calculates the rational.
     if case == "D47":
         # The hypothetical bound crosses the exact tolerance and supplies no
         # rational verdict; production has no public bound/precision switch.

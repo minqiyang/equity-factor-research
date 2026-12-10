@@ -1,28 +1,3 @@
-"""Milestone 5.5: the public screen report of trial family v1 from the private stage files of run 1 and run 2.
-
-The script reads the stage files that ``research/m55_driver.py`` wrote for run 1 (coverage and calibration, then the
-coverage stop) and run 2 (all five stages), checks them, and writes three public files with aggregates only:
-
-- ``reports/m55_screen_v1.json``: every aggregate of the report;
-- ``reports/m55_screen_v1.md``: the same aggregates in plain tables;
-- ``reports/m55_screen_v1_attempts.jsonl``: one line per run (R9).
-
-Checks (each refuses with a non-zero exit, and no file is written): each ``<stage>.sha256`` file matches its stage
-file; the stage files of one run share one context and each names the digests of the stages before it; run 2 was
-made from the frozen trial file; both runs were made from the data of ``reports/wrds_manifest_2025.json``; the test B
-record of each later stage equals ``m55_driver.record_test_b``; and the shortlist digest that
-``m55_criteria.freeze_shortlist`` recomputes from the screen records equals the freeze file and
-``shortlist_digest.txt``. The script computes no new statistic.
-
-Privacy (owner grant O-22, R11): the stage files hold per-position rows (path-break positions, blanked level
-windows, and B2 rows, each with a date or a weight). The report gives only their aggregates. The public weight rule
-(coordinator, 2026-10-08, REVIEW M-1) also applies: a weight is published only as a sum over at least 3 positions, and
-no two published sums may differ by fewer than 3 positions. So the report gives weight sums only for the run-level
-look groups, no weight for a screen candidate group (each nests in the look group), and no single maximum weight.
-The report holds no private path: the stage folders are command-line arguments, and the report names them only as
-``m55_screen_v1`` and ``m55_screen_v2``. The output is the same bytes on each run.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -48,11 +23,10 @@ from research.m55_index_tilt import LOWRISK_TARGET_RATIO, LOWRISK_UNDEFINED_MAX,
 REPORT_JSON = "m55_screen_v1.json"
 REPORT_MD = "m55_screen_v1.md"
 ATTEMPTS_JSONL = "m55_screen_v1_attempts.jsonl"
-RUNS = d.RUNS                                   # loader runs: ("primary", "last_close")
-CASES = d.CASES                                 # cost cases: ("primary", "sensitivity_2x")
+RUNS = d.RUNS
+CASES = d.CASES
 EXITS = w.EXIT_CLASSES
-DECISION_CELL = ("primary", "primary")          # the freeze reads only the primary loader run with primary costs
-# The run facts that the stage files do not hold: the folder name, the date, and the code commit of each run.
+DECISION_CELL = ("primary", "primary")
 RUN_FACTS = (
     {"run": 1, "folder": "m55_screen_v1", "date": "2026-10-07",
      "code_commit": "ebc97054301dda53e0193d59f8003d3fa904867d", "trial": "trial family v1 with amendment 1",
@@ -62,9 +36,7 @@ RUN_FACTS = (
      "trial_sha256": "4f9cf222da07fc039529fcbec01b3f174275483857fd7a20a69b132d76f88a03",
      "stages": d.STAGES[:d.STAGES.index("freeze") + 1]},
 )
-RUN_1_GATE = 'GO_ON = ("chosen",)'               # the calibration gate of the run 1 code
-# Per-position rows of the stage files (each with a date or a weight), per-month blank declarations, and single
-# maximum weights: the report keeps their aggregates only. FORBIDDEN and SINGLE_MAX are the output guard.
+RUN_1_GATE = 'GO_ON = ("chosen",)'
 SINGLE_MAX = frozenset({"incoming_weight_max", "max_cw_share"})
 DROP = frozenset({"positions", "path_break_positions", "each", "blank_months"}) | SINGLE_MAX
 FORBIDDEN = frozenset({"positions", "path_break_positions", "each", "break_row", "break_rows", "previous_valid_row",
@@ -78,11 +50,7 @@ WEIGHT_RULE = "private per O-22 (public weight rule, 2026-10-08)"
 PRIVATE_TEXT = re.compile("|".join((r"(?:/Users|/home)/", "private_data" + "/", "efr_local" + "_data")))
 
 
-# Checks -----------------------------------------------------------------------------------
-
 def check_run(folder: Path, stages: tuple[str, ...]) -> tuple[dict[str, dict], dict[str, str]]:
-    """Read the stage files of one run with ``m55_driver.read_stage``: each must match its ``.sha256`` file and the
-    context of the coverage file, and name the digests of the stages before it. No later stage file may exist."""
     folder = Path(folder)
     if not (folder / "coverage.json").is_file():
         raise refuse("stage_missing", "coverage")
@@ -99,8 +67,6 @@ def check_run(folder: Path, stages: tuple[str, ...]) -> tuple[dict[str, dict], d
 
 
 def check_freeze(run: Mapping[str, dict], folder: Path) -> dict[str, Any]:
-    """Recompute the shortlist record from the screen records; refuse unless its digest equals the freeze file and
-    ``shortlist_digest.txt``, and ``verify_frozen_screen`` accepts the saved record."""
     frozen = crit.freeze_shortlist(run["screen"]["result"]["records_for_freeze"])
     saved = run["freeze"]["result"]
     text = folder / "shortlist_digest.txt"
@@ -113,7 +79,6 @@ def check_freeze(run: Mapping[str, dict], folder: Path) -> dict[str, Any]:
 
 
 def keys(value: Any) -> set:
-    """Every key of a nested document."""
     if isinstance(value, Mapping):
         return set(value) | set().union(*(keys(v) for v in value.values()))
     if isinstance(value, list):
@@ -122,8 +87,6 @@ def keys(value: Any) -> set:
 
 
 def check_output(doc: Mapping[str, Any], texts: Mapping[str, str]) -> None:
-    """The output guard: no per-position key and no single maximum weight in the document, no weight in a screen
-    candidate group, and no private path in any output text."""
     groups = [doc["screen"]["candidates"], *(part["screen"] for part in doc["reports_owed"].values()
                                               if isinstance(part, Mapping) and "screen" in part)]
     found = keys(doc) & (FORBIDDEN | SINGLE_MAX) | keys(groups) & GROUP_WEIGHTS
@@ -133,11 +96,7 @@ def check_output(doc: Mapping[str, Any], texts: Mapping[str, str]) -> None:
         raise refuse("private_path_in_output", "an output text holds a private path")
 
 
-# Aggregates -------------------------------------------------------------------------------
-
 def aggregate(value: Any, drop: frozenset = DROP) -> Any:
-    """A stage subtree without per-position rows, per-month blank declarations, and single maximum weights
-    (``DROP``), and without the other keys of ``drop``."""
     if isinstance(value, Mapping):
         return {k: aggregate(v, drop) for k, v in value.items() if k not in drop}
     if isinstance(value, list):
@@ -146,8 +105,6 @@ def aggregate(value: Any, drop: frozenset = DROP) -> Any:
 
 
 def path_break(positions: list[Mapping[str, Any]], books: tuple[str, ...] = ()) -> dict[str, Any]:
-    """Count, months, count by later exit class, the span in months (min, median, max), and the weight sum of each
-    book in ``books`` (the run-level look set only, by the public weight rule)."""
     spans = [len(p["months"]) for p in positions]
     out = {"position_count": len(positions),
            "months": len({m for p in positions for m in p["months"]}),
@@ -177,11 +134,6 @@ def weight_rule(groups: Mapping[tuple[str, str], Mapping[str, int]]) -> bool:
 
 
 def look_r4(parts: Mapping[str, Mapping[str, Any]]) -> tuple[dict[str, Any], str]:
-    """The look R4 groups under the public weight rule, and the level of the weight sums it allows.
-
-    ``by_cause``: the weight sum of each cause and their total; ``total``: the total over causes only; ``none``: no
-    weight sum. The engine total at the event (``incoming_weight_sum``) covers the same events as the total.
-    """
     groups = {run: {case: aggregate(parts[run][case]["r4"]) for case in CASES} for run in RUNS}
     flat = {(run, case): groups[run][case] for run in RUNS for case in CASES}
     causes = list(flat[DECISION_CELL]["by_cause"])
@@ -205,12 +157,10 @@ def by_year(months: list[str]) -> dict[str, int]:
 
 
 def meets(record: Mapping[str, Any]) -> bool:
-    """The frozen O-21 rule on one record; an undefined record fails."""
     return record["status"] == "ok" and record["information_ratio"] >= crit.IR_MIN and record["hac_t"] >= crit.T_MIN
 
 
 def candidate(item: Mapping[str, Any], coverage: Mapping[str, Any], shortlisted: bool) -> dict[str, Any]:
-    """One screen candidate: its span, months with values, and each cell's records (aggregates only)."""
     cells = {run: {case: aggregate(item["records"][run][case]) for case in CASES} for run in RUNS}
     for run in RUNS:
         for case in CASES:
@@ -227,11 +177,10 @@ def candidate(item: Mapping[str, Any], coverage: Mapping[str, Any], shortlisted:
 
 
 def build(run_1: Path, run_2: Path, repo: Path = d.REPO) -> dict[str, Any]:
-    """Check both runs and return the report document (aggregates only)."""
     trial, _ = d.load_trial(repo)
-    trial_sha = RUN_FACTS[1]["trial_sha256"]                            # run 2 was made before amendment 3
+    trial_sha = RUN_FACTS[1]["trial_sha256"]
     tracked = json.loads((repo / d.TRACKED_MANIFEST).read_text())
-    data_sha = d.check_data(w.WrdsData({}, tracked), tracked, trial)    # the files digest of the tracked manifest
+    data_sha = d.check_data(w.WrdsData({}, tracked), tracked, trial)
     first, digests_1 = check_run(Path(run_1), RUN_FACTS[0]["stages"])
     second, digests_2 = check_run(Path(run_2), RUN_FACTS[1]["stages"])
     ctx_1, ctx_2 = first["coverage"]["context"], second["coverage"]["context"]
@@ -281,7 +230,7 @@ def build(run_1: Path, run_2: Path, repo: Path = d.REPO) -> dict[str, Any]:
     ids = sorted(screen["candidates"])
     items = screen["candidates"]
     cand = {s: candidate(items[s], coverage["signals"][s], frozen["candidates"][s]["shortlisted"]) for s in ids}
-    ran = [s for s in ids if "counts" in items[s]]                     # candidates with an engine call
+    ran = [s for s in ids if "counts" in items[s]]
     r4_look, r4_level = look_r4(parts)
     owed = {
         "r4": {"look": r4_look, "look_weight_level": r4_level,
@@ -373,7 +322,7 @@ def build(run_1: Path, run_2: Path, repo: Path = d.REPO) -> dict[str, Any]:
                    "rule": dict(crit.SHORTLIST_RULE), "min_months": crit.SCREEN_MIN_MONTHS,
                    "q_values": {"stage": "confirm", "method": "Benjamini-Yekutieli",
                                 "family_size": trial["secondary_family"]["family_size"]},
-                   "cost_schedule": [list(row) for row in crit.SCREEN_COST_SCHEDULE      # rows that start in the screen
+                   "cost_schedule": [list(row) for row in crit.SCREEN_COST_SCHEDULE
                                      if row[0] is None or row[0] < str(crit.SCREEN_END + 1)],
                    "candidates": cand},
         "freeze": {"decision": frozen["decision"], "shortlist": frozen["shortlist"], "rule": frozen["rule"],
@@ -387,7 +336,6 @@ def build(run_1: Path, run_2: Path, repo: Path = d.REPO) -> dict[str, Any]:
 
 
 def limitations(doc: Mapping[str, Any]) -> list[str]:
-    """The limitations, stated from the document's own numbers."""
     look, cand = doc["look"], doc["screen"]["candidates"]
     run = look["runs"]["primary"]
     pb = doc["reports_owed"]["path_break"]["look"]["primary"]
@@ -430,8 +378,6 @@ def limitations(doc: Mapping[str, Any]) -> list[str]:
     return out
 
 
-# Markdown ---------------------------------------------------------------------------------
-
 def pct(x: float | None, places: int = 2) -> str:
     return "none" if x is None else f"{100 * x:.{places}f}%"
 
@@ -454,7 +400,6 @@ def by_class(label: str, values: Mapping[str, Any], fmt=str) -> list[Any]:
 
 
 def render(doc: Mapping[str, Any]) -> str:
-    """The Markdown report: the document's aggregates in plain tables, candidates in ID order."""
     head, prov, runs, cal, tb = doc["header"], doc["provenance"], doc["runs"], doc["calibration"], doc["test_b"]
     look, screen, freeze, owed = doc["look"], doc["screen"], doc["freeze"], doc["reports_owed"]
     cand = screen["candidates"]
@@ -827,7 +772,6 @@ def tilt_section(owed: Mapping[str, Any]) -> list[str]:
 
 
 def attempts(doc: Mapping[str, Any]) -> str:
-    """One JSON line per run of the trial family (R9)."""
     return "".join(json.dumps({k: v for k, v in r.items() if k != "code_pins_sha256"}, sort_keys=True,
                               allow_nan=False) + "\n" for r in doc["runs"])
 

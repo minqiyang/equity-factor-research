@@ -1,5 +1,3 @@
-"""M4.7 stage a-0 engine oracles: consideration bases, v2 contract, and mask wrapper."""
-
 from pathlib import Path
 
 import numpy as np

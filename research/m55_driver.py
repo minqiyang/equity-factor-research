@@ -77,38 +77,36 @@ from research.m55_index_tilt import refuse
 
 REPO = Path(__file__).resolve().parents[1]
 TRIAL_FILE = "docs/preregistrations/m55_trial_family_v1.json"
-TRIAL_SHA256 = "e9b2e25b0f43164e29f0669765b92066a5196fe26fd14909a1f1dade866f7081"   # the frozen file this driver runs
+TRIAL_SHA256 = "e9b2e25b0f43164e29f0669765b92066a5196fe26fd14909a1f1dade866f7081"
 TRACKED_MANIFEST = "reports/wrds_manifest_2025.json"
-QUOTE_MANIFEST = "reports/wrds_quotes_manifest_2025.json"     # the second pull (amendment 3 one-pull rule)
+QUOTE_MANIFEST = "reports/wrds_quotes_manifest_2025.json"
 QUOTE_STEM = "crsp_dsf_v2_quotes"
 QUOTE_COLUMNS = ["permno", "dlycaldt", "dlybid", "dlyask", "dlyprcflg"]
-CODE_FOLDERS = ("research", "src")               # every module of the run; one digest over their Python files
+CODE_FOLDERS = ("research", "src")
 STAGES = ("coverage", "calibration", "look", "screen", "freeze", "confirm", "check")
-RUNS = tilt.EVENT_RUNS                           # ("primary", "last_close"): the two loader runs of R4
-CASES = tuple(tilt.COST_SCALES)                  # ("primary", "sensitivity_2x")
-COVERAGE_FIRST = pd.Period("1963-01", "M")       # real-start panel: return months 1963-01 to 1992-12
+RUNS = tilt.EVENT_RUNS
+CASES = tuple(tilt.COST_SCALES)
+COVERAGE_FIRST = pd.Period("1963-01", "M")
 S7_MONTHS = pd.period_range("1963-01", "1964-12", freq="M")
-POST_SEAL_ANCHOR = pd.Timestamp("2021-07-30")    # periods.check.left_out: the post-seal engine segment starts here
+POST_SEAL_ANCHOR = pd.Timestamp("2021-07-30")
 POST_SEAL_FIRST_REBALANCE = pd.Timestamp("2021-08-31")
-PRE_SEAL_LAST = crit.CHECK_GAP_MONTHS[0] - 1     # 2019-06: the last pre-seal check month
-POST_SEAL_FIRST = crit.CHECK_GAP_MONTHS[-1] + 1  # 2021-09: the first post-seal check month
-# reports_owed.check_gap_months: the part of periods.check.left_out that each gap month belongs to.
+PRE_SEAL_LAST = crit.CHECK_GAP_MONTHS[0] - 1
+POST_SEAL_FIRST = crit.CHECK_GAP_MONTHS[-1] + 1
 GAP_PARTS = (("seal", "2019-07", "2020-07"), ("sealed_2020_07_31_row", "2020-08", "2020-08"),
              ("warm_up", "2020-09", "2021-08"))
 END_REASONS = {"screen": "row_after_screen_end", "confirm": "row_after_confirm_end", "check": "row_after_check_end"}
 COMPOSITE = "composite"
 FAMILY_A_SET = "family_a_baseline"
-SECONDARY = (*sig.SIGNAL_IDS, FAMILY_A_SET)      # secondary_family.members, in order
+SECONDARY = (*sig.SIGNAL_IDS, FAMILY_A_SET)
 # candidates.family_a_baseline.crsp_inputs (OI-12): Gao and Ritter (2010) volume divisors on primaryexch 'Q' rows.
 GAO_RITTER = ((None, 2.0), ("2001-02-01", 1.8), ("2002-01-01", 1.6), ("2004-01-01", 1.0))
 NASDAQ = "Q"
 GAO_RITTER_TEXT = "2.0 before 2001-02, 1.8 from 2001-02 to 2001-12, 1.6 in 2002 and 2003, 1.0 from 2004"
 RUN2_DIGEST = re.compile(r"run 3 must repeat the run 2 digest ([0-9a-f]{64})")
-NO_SIGNAL = "NO_SIGNAL"                          # an all-missing set: every composite is 0, so TILT equals CW-PIT
-BLANK = crit.BLANK_REASONS[0]                    # path_break_held
+NO_SIGNAL = "NO_SIGNAL"
+BLANK = crit.BLANK_REASONS[0]
 EXIT_CLASSES = w.EXIT_CLASSES
-EXIT_GAP_CAUSE = "unknown"                       # books.disappearance_r4.exit_gap (amendment 4)
-# The parts of books.disappearance_r4.exit_gap that exit_gap_events and exit_gap_frames apply, word for word.
+EXIT_GAP_CAUSE = "unknown"
 EXIT_GAP_RULE = ("Confirm and check engine segments only", "the first row W + 1 after the segment anchor and on or "
                  "before the segment end row", "a close on row W and no close on row W + 1", "eligible on row W and "
                  "not eligible on row W + 1", "no D6 event of the column has known_at on or before W + 1",
@@ -116,27 +114,21 @@ EXIT_GAP_RULE = ("Confirm and check engine segments only", "the first row W + 1 
                  "the primary run by the engine default for a missing delisting return (delisting_return NaN",
                  "the last_close run at the last close (delisting_return 0.0)",
                  "A D6 event of the same column with known_at after W + 1 leaves the event table of the segment")
-GO_ON = ("chosen", "ratio_coverage_low")         # the calibration decisions after which the later stages run
-TEST_B_STOPPED = "stopped_coverage"              # test B's label after ratio_coverage_low (amendment 2)
-# The engine frames' row after the last screen row: a date with these blank values (the loader's fill for a cell
-# without a daily row).
+GO_ON = ("chosen", "ratio_coverage_low")
+TEST_B_STOPPED = "stopped_coverage"
 BLANK_ROW = {"prices": np.nan, "market_equity": np.nan, "path_break": False, "eligible": False,
              "me_reason": tilt.ME_REASONS[0]}
-# The dates of a signal-input row: the row is after the last screen row when one of them is after it.
 SIGNAL_DATES = {"daily": ("date",), "index_daily": ("date",), "members": ("start",), "fund_annual": ("known_date",),
                 "fund_quarterly": ("known_date",), "announcements": ("datadate", "rdq"), "link": ("linkdt",),
                 "ibes_link": ("sdate",), "ibes": ("statpers",)}
 NUMBER = r"(-?\d+(?:\.\d+)?(?:e-?\d+)?)"
 
 
-# Frozen rules -----------------------------------------------------------------------------
-
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
 def stated(text: str, name: str) -> float:
-    """The number the trial file states for ``name``: ``NAME = 0.5``, ``NAME 1e-9``, or ``0.01 a year (NAME)``."""
     found = (re.search(rf"\b{name} = {NUMBER}", text) or re.search(rf"\b{name} {NUMBER}", text)
              or re.search(rf"{NUMBER}(?: [a-z]+){{0,2}} \({name}\)", text))
     if not found:
@@ -149,7 +141,6 @@ def schedule(rows: list) -> tuple:
 
 
 def check_trial(trial: Mapping[str, Any], repo: Path = REPO) -> None:
-    """Refuse unless every rule value the driver uses equals the frozen file and every pinned file has its bytes."""
     def need(ok: bool, what: str) -> None:
         if not ok:
             raise refuse("trial_rule_mismatch", what)
@@ -209,7 +200,6 @@ def check_trial(trial: Mapping[str, Any], repo: Path = REPO) -> None:
     need(f"anchor {POST_SEAL_ANCHOR.date()} (first rebalance {POST_SEAL_FIRST_REBALANCE.date()}"
          in trial["periods"]["check"]["left_out"], "post-seal anchor")
     need(f"the reason {BLANK}" in trial["data"]["loader_rules"]["P1_path_break"], "P1_path_break blank reason")
-    # Confirm and check (amendment 3).
     need(len(RUN2_DIGEST.findall(trial["declaration_timing"].get("amendment_3", ""))) == 1, "run 2 digest")
     override = costs["half_spread_override"]
     need("scale x max(the spread of the dated schedule at r, the CRSP closing half-spread at r - 1)" in override
@@ -236,7 +226,6 @@ def check_trial(trial: Mapping[str, Any], repo: Path = REPO) -> None:
     need(set(next(o for o in trial["open_items"] if o["id"] == "OI-08")["publication_years"]) == set(sig.SIGNAL_IDS),
          "publication years")
     need("half_spread" in trial["reports_owed"], "reports_owed.half_spread")
-    # Amendment 4: the R4 event of an index exit on a row without a close in a confirm or check segment.
     exit_gap = trial["books"]["disappearance_r4"].get("exit_gap", "")
     need(all(phrase in exit_gap for phrase in EXIT_GAP_RULE), "books.disappearance_r4.exit_gap")
     for path, pin in trial["code_pins"].items():
@@ -246,13 +235,10 @@ def check_trial(trial: Mapping[str, Any], repo: Path = REPO) -> None:
 
 
 def run2_digest(trial: Mapping[str, Any]) -> str:
-    """The run 2 freeze digest that amendment 3 states; the confirm and check stages give it to
-    ``verify_frozen_screen`` (``screen_and_shortlist.freeze``)."""
     return RUN2_DIGEST.search(trial["declaration_timing"]["amendment_3"]).group(1)
 
 
 def load_trial(repo: Path = REPO) -> tuple[dict[str, Any], str]:
-    """The trial file, refused unless its bytes are the frozen file (``TRIAL_SHA256``) and ``check_trial`` passes."""
     raw = (repo / TRIAL_FILE).read_bytes()
     digest = sha256_bytes(raw)
     if digest != TRIAL_SHA256:
@@ -263,7 +249,6 @@ def load_trial(repo: Path = REPO) -> tuple[dict[str, Any], str]:
 
 
 def check_data(data: w.WrdsData, tracked: Mapping[str, Any], trial: Mapping[str, Any]) -> str:
-    """Refuse unless the working copy is the tracked manifest's data and vintage; return the files digest."""
     files = {name: {"rows": int(r["rows"]), "sha256": r["sha256"]} for name, r in data.manifest["files"].items()}
     known = {name: {"rows": int(r["rows"]), "sha256": r["sha256"]} for name, r in tracked["files"].items()}
     if files != known:
@@ -274,10 +259,6 @@ def check_data(data: w.WrdsData, tracked: Mapping[str, Any], trial: Mapping[str,
 
 
 def data_files(root: str | Path) -> w.WrdsData:
-    """The working copy for the freeze: the manifest after a SHA-256 check of each file's bytes, and no table.
-
-    No table is parsed. ``check_data`` reads only the manifest, so it gives the same digest as after ``w.load``.
-    """
     root = Path(root).expanduser().resolve()
     sealed = root / w.SEALED
     if w.SEALED in root.parts:
@@ -293,18 +274,10 @@ def data_files(root: str | Path) -> w.WrdsData:
 
 
 def stage_data(stage: str, root: str | Path) -> w.WrdsData:
-    """The freeze checks the file bytes only; every other stage loads the tables (``w.load``)."""
     return data_files(root) if stage == "freeze" else w.load(root)
 
 
 def quote_files(root: str | Path) -> w.WrdsData:
-    """The quote copy of the second pull, with no table: its manifest after a SHA-256 and row-count check of each
-    main file. It parses no quote value; it reads the manifest, the file bytes for the hash, and the Parquet row-count
-    metadata only.
-
-    A missing manifest refuses, and so does a path under ``sealed/`` or outside the root (as ``data_files`` and D9)
-    and a file of another table. ``check_quotes`` then compares the manifest with the tracked quote manifest.
-    """
     root = Path(root).expanduser().resolve()
     sealed = root / w.SEALED
     if w.SEALED in root.parts:
@@ -334,16 +307,12 @@ def quote_files(root: str | Path) -> w.WrdsData:
 
 
 def read_quotes(quotes: w.WrdsData) -> w.WrdsData:
-    """The quote table (``QUOTE_COLUMNS`` only) of a copy that ``quote_files`` checked. Only the confirm and check
-    stages call it, after ``run_stage`` checks the tracked quote manifest and the earlier stage files and after
-    ``open_gate`` (R9)."""
     parts = [pq.read_table(quotes.root / relative, columns=QUOTE_COLUMNS)
              for relative, record in sorted(quotes.manifest["files"].items()) if record["rows"]]
     return w.WrdsData({QUOTE_STEM: pa.concat_tables(parts)} if parts else {}, quotes.manifest, quotes.root)
 
 
 def check_quotes(quotes: w.WrdsData, tracked: Mapping[str, Any], trial: Mapping[str, Any]) -> str:
-    """Refuse unless the quote copy is the tracked quote manifest's files and vintage; return its files digest."""
     files = {name: {"rows": int(r["rows"]), "sha256": r["sha256"]} for name, r in quotes.manifest["files"].items()}
     known = {name: {"rows": int(r["rows"]), "sha256": r["sha256"]} for name, r in tracked["files"].items()}
     if files != known:
@@ -354,12 +323,6 @@ def check_quotes(quotes: w.WrdsData, tracked: Mapping[str, Any], trial: Mapping[
 
 
 def quote_table(quotes: w.WrdsData, data: w.WrdsData) -> pd.DataFrame:
-    """The checked quote rows (``permno`` as text, ``date``, ``dlybid``, ``dlyask``, ``dlyprcflg``).
-
-    Refuses a row without a PERMNO or a date, a row dated in the seal window, a repeated (PERMNO, date), and a row
-    without a main daily row of the first pull on (``permno``, ``dlycaldt``), which would show a seal difference
-    between the two pulls.
-    """
     if QUOTE_STEM not in quotes.tables:
         raise refuse("file_missing", QUOTE_STEM)
     table = w.frame(quotes, QUOTE_STEM, QUOTE_COLUMNS)
@@ -378,7 +341,6 @@ def quote_table(quotes: w.WrdsData, data: w.WrdsData) -> pd.DataFrame:
 
 
 def code_digest(repo: Path) -> str:
-    """One SHA-256 over the path and bytes of every Python file under ``CODE_FOLDERS``, in path order."""
     digest = hashlib.sha256()
     for path in sorted(p for folder in CODE_FOLDERS for p in (repo / folder).rglob("*.py")):
         digest.update(str(path.relative_to(repo)).encode() + b"\0" + path.read_bytes() + b"\0")
@@ -386,7 +348,6 @@ def code_digest(repo: Path) -> str:
 
 
 def context(trial: Mapping[str, Any], trial_sha: str, data_sha: str, repo: Path = REPO) -> dict[str, Any]:
-    """What every stage must share: the trial file, the code (pinned files and every other module), and the data."""
     pins = {p: pin["file_sha256"] for p, pin in trial["code_pins"].items() if p != "statement" and pin["commit"]}
     return {"trial_sha256": trial_sha, "data_files_sha256": data_sha, "code_pins_sha256": pins,
             "code_sha256": code_digest(repo)}
@@ -399,10 +360,7 @@ def header(trial: Mapping[str, Any]) -> dict[str, str]:
             "vwretd": trial["data"]["benchmarks"]["before_1993_02"]}
 
 
-# Stage files ------------------------------------------------------------------------------
-
 def clean(value: Any) -> Any:
-    """Plain JSON values: NaN, infinity, and NaT become None; dates and months become text."""
     if isinstance(value, Mapping):
         return {str(k): clean(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -450,7 +408,6 @@ def read_stage(out: Path, stage: str, ctx: Mapping[str, Any]) -> tuple[dict[str,
 
 
 def earlier(out: Path, stage: str, ctx: Mapping[str, Any]) -> tuple[dict[str, dict], dict[str, str]]:
-    """Read and check every stage before ``stage``; each must name the digests of the stages before it."""
     payloads, digests = {}, {}
     for name in STAGES[:STAGES.index(stage)]:
         payloads[name], digests[name] = read_stage(out, name, ctx)
@@ -460,21 +417,11 @@ def earlier(out: Path, stage: str, ctx: Mapping[str, Any]) -> tuple[dict[str, di
 
 
 def check_calibration(calibration: Mapping[str, Any]) -> None:
-    """``declaration_timing.order_after_freeze`` (amendment 2): the look, the screen, and the freeze run only after
-    the decision ``chosen`` or ``ratio_coverage_low``. ``ratio_coverage_low`` is the coverage stop of test B only
-    (``primary_family.test_B.after_coverage_stop``). Every other outcome keeps its meaning in
-    ``books.low_risk.calibration.choice``, a stop or an owner decision, and refuses with its ``calibrate_lowrisk``
-    name: ``refused`` (a refusal below the first g that meets "stops"; the calibration stage itself stops on it and
-    writes no file), ``ratio_coverage_ambiguous`` ("the owner decides"), and ``no_g_reaches_target`` ("stop and ask
-    the owner")."""
     if calibration["decision"] not in GO_ON:
         raise refuse("calibration_stop", f"calibration decision {calibration['decision']}")
 
 
 def record_test_b(calibration: Mapping[str, Any], digest: str) -> dict[str, Any]:
-    """Test B after the calibration, for each later stage file: after ``ratio_coverage_low`` it is stopped with the
-    label ``TEST_B_STOPPED`` and p_B = 1.0 (the Holm family keeps size 2); after ``chosen`` it is still open.
-    ``digest`` is the SHA-256 of the calibration stage file."""
     stopped = calibration["decision"] == "ratio_coverage_low"
     return {"stopped": stopped, "label": TEST_B_STOPPED if stopped else None, "p_b": 1.0 if stopped else None,
             "calibration_decision": calibration["decision"], "calibration_sha256": digest}
@@ -499,20 +446,15 @@ def masked(text: str) -> str:
 
 
 def log(out: Path, entry: Mapping[str, Any]) -> None:
-    """Append one line to the run log (R9: every criteria output with its declaration, every refusal)."""
     with (out / "run_log.jsonl").open("a") as handle:
         handle.write(json.dumps(clean(entry), sort_keys=True, allow_nan=False) + "\n")
 
 
-# Calendar and frames ----------------------------------------------------------------------
-
 def month_ends(cal: pd.DatetimeIndex) -> pd.Series:
-    """The last calendar row of each month, indexed by month."""
     return pd.Series(cal, index=cal).groupby(cal.to_period("M")).max()
 
 
 def screen_end(data: w.WrdsData) -> pd.Timestamp:
-    """The last screen row: the last calendar row of 1992-12."""
     return month_ends(w.calendar(data))[crit.SCREEN_END]
 
 
@@ -550,9 +492,6 @@ def cut_frames(frames: Mapping[str, Any], last: pd.Timestamp) -> dict[str, Any]:
 
 def check_engine_cut(inputs: tilt.TiltInputs, last: pd.Period = crit.SCREEN_END, period: str = "screen",
                      half_spread: pd.DataFrame | None = None) -> None:
-    """Refuse when a value after month ``last`` (1992-12 for the screen, else the segment end) reaches the engine:
-    a value on a row after it (one blank date row may follow the end row), an event that settles after it, or a
-    spell that starts after it. The half-spread panel is checked too."""
     reason = END_REASONS[period]
     after = inputs.prices.index.to_period("M") > last
     tables = {"prices": inputs.prices, "market_equity": inputs.market_equity, "eligible": inputs.eligible,
@@ -569,15 +508,12 @@ def check_engine_cut(inputs: tilt.TiltInputs, last: pd.Period = crit.SCREEN_END,
 
 
 def frames_for(data: w.WrdsData, run: str) -> dict[str, Any]:
-    """The loader frames of the screen window, cut at the last screen row right after the load (``cut_frames``).
-    Their rows do not depend on the anchor, so every candidate uses them."""
     start, end = window(w.calendar(data), crit.SCREEN_START)
     return cut_frames(w.tilt_frames(data, start, end, run), end)
 
 
 def inputs_for(frames: Mapping[str, Any], signals: Mapping[str, pd.DataFrame], start: pd.Timestamp,
                end: pd.Timestamp) -> tilt.TiltInputs:
-    """``TiltInputs`` on the unmasked loader panels; one declared signal set, ``min_valid = half_rule(n)``."""
     ids = tuple(signals)
     return tilt.TiltInputs(prices=frames["prices"], signals=dict(signals), eligible=frames["eligible"],
                            market_equity=frames["market_equity"], me_reason=frames["me_reason"],
@@ -590,8 +526,6 @@ def no_signal(frames: Mapping[str, Any]) -> dict[str, pd.DataFrame]:
 
 
 def frames_digest(frames: Mapping[str, Any], last: pd.Timestamp) -> str:
-    """SHA-256 over the panels and tables of a frame set, cut at row ``last`` (the calibration panel is cut and
-    hashed, Opus ADV-05). The loader adds the first row of the next month, which no screen output uses."""
     digest = hashlib.sha256()
     for key in ("prices", "path_break", "eligible", "market_equity", "me_reason", "intervals", "disappearances"):
         table = frames[key]
@@ -607,34 +541,26 @@ def frames_digest(frames: Mapping[str, Any], last: pd.Timestamp) -> str:
     return digest.hexdigest()
 
 
-# Signals ----------------------------------------------------------------------------------
-
 def after(table: pd.DataFrame, columns: tuple[str, ...], last: pd.Timestamp) -> np.ndarray:
-    """True for each row with a date in ``columns`` after ``last``; a missing date is not after it."""
     return np.logical_or.reduce([(table[c] > last).to_numpy() for c in columns])
 
 
 def cut_inputs(inputs: sig.SignalInputs, last: pd.Timestamp) -> sig.SignalInputs:
-    """The signal inputs without a row dated after ``last`` (``SIGNAL_DATES``). An end date after ``last`` on an
-    earlier spell or link stays: it reads as open on every row up to ``last``."""
     return replace(inputs, **{name: getattr(inputs, name)[~after(getattr(inputs, name), columns, last)]
                               .reset_index(drop=True) for name, columns in SIGNAL_DATES.items()})
 
 
 def check_inputs_cut(inputs: sig.SignalInputs, last: pd.Timestamp, period: str = "screen") -> None:
-    """Refuse when a signal-input table holds a row dated after ``last`` (checked before each signal build)."""
     for name, columns in SIGNAL_DATES.items():
         if after(getattr(inputs, name), columns, last).any():
             raise refuse(END_REASONS[period], f"{name} holds a row after {last.date()}")
 
 
 def screen_inputs(data: w.WrdsData) -> sig.SignalInputs:
-    """The loader's signal inputs, cut at the last screen row right after the load."""
     return cut_inputs(w.signal_inputs(data), screen_end(data))
 
 
 def segment_inputs(inputs: sig.SignalInputs, post: bool) -> sig.SignalInputs:
-    """The daily and index rows of one seal segment (before 2019-07-31, or from 2020-07-31)."""
     def cut(table: pd.DataFrame) -> pd.DataFrame:
         keep = table["date"] >= sig.SEAL[1] if post else table["date"] < sig.SEAL[0]
         return table[keep].reset_index(drop=True)
@@ -660,7 +586,6 @@ def segment_signals(inputs: sig.SignalInputs, rebalances: pd.DatetimeIndex,
 
 
 def signal_panels(data: w.WrdsData, inputs: sig.SignalInputs) -> dict[str, Any]:
-    """S1 to S8 at the month-end rows dated 1962-12 to 1992-12, from ``screen_inputs`` (pre-seal rows only)."""
     ends = month_ends(w.calendar(data))
     rows = pd.DatetimeIndex(ends[COVERAGE_FIRST - 1:crit.SCREEN_END].to_numpy())
     return segment_signals(inputs, rows, screen_end(data))
@@ -668,7 +593,6 @@ def signal_panels(data: w.WrdsData, inputs: sig.SignalInputs) -> dict[str, Any]:
 
 def check_decision_rows(panels: Mapping[str, Any], data: w.WrdsData, inputs: sig.SignalInputs,
                         post: bool = False) -> None:
-    """The decision row of each signal rebalance is the engine's row r - 1 (one calendar for both)."""
     cal = w.calendar(data)
     daily = pd.DatetimeIndex(np.unique(segment_inputs(inputs, post).daily["date"]))
     for date in panels["members"].index:
@@ -696,7 +620,6 @@ def signal_frame(panels: Mapping[str, Any], signal: str, frames: Mapping[str, An
 
 
 def by_return_month(panel: pd.DataFrame) -> pd.DataFrame:
-    """Index a rebalance-row panel by the return month each row forms (the row dated m - 1 forms m)."""
     months = panel.index.to_period("M") + 1
     keep = (months >= COVERAGE_FIRST) & (months <= crit.SCREEN_END)
     out = panel[keep]
@@ -715,14 +638,11 @@ def first_month(start_year: int | None) -> pd.Period | None:
     return None if start_year is None else max(pd.Period(f"{start_year}-01", "M"), crit.SCREEN_START)
 
 
-# Exit classes, the path_break blank set, and declarations ----------------------------------
-
 def exit_map(data: w.WrdsData) -> dict[str, str]:
     return {str(p): c for p, c in w.exit_class(data).items()}
 
 
 def held_weight(weights: pd.DataFrame, row: pd.Timestamp, name: str, inclusive: bool = True) -> float:
-    """The post-trade engine holding at the last rebalance at (or before) ``row``; 0 before the first rebalance."""
     prior = weights.index[weights.index <= row] if inclusive else weights.index[weights.index < row]
     return float(weights.at[prior[-1], name]) if len(prior) else 0.0
 
@@ -787,12 +707,6 @@ def blank_set(positions: list[dict[str, Any]]) -> list[pd.Period]:
 
 def blanked_windows(frames: Mapping[str, Any], dates: pd.DatetimeIndex, exits: Mapping[str, str],
                     last: pd.Timestamp) -> dict[str, Any]:
-    """Each blanked level window (R6, P1_path_break): a member at an engine rebalance whose 252-row return window,
-    ending at the decision row r - 1, holds a row after the previous valid row W and on or before the break row X,
-    while the member is eligible at r - 1. The engine return on these rows is missing (``path_break_positions``
-    checks the row before X), so the window is short of 252 returns and the member stays at w = b. A window counts
-    once, however many breaks it holds. Breaks after ``last`` are not read.
-    """
     rows, columns = frames["prices"].index, frames["prices"].columns
     values, eligible = frames["prices"].to_numpy(dtype=float), frames["eligible"].to_numpy()
     breaks = frames["path_break"].to_numpy()[:rows.get_loc(last) + 1]
@@ -811,28 +725,21 @@ def blanked_windows(frames: Mapping[str, Any], dates: pd.DatetimeIndex, exits: M
 
 
 def declaration(run_set: list, first: pd.Period, last: pd.Period = crit.SCREEN_END) -> dict[pd.Period, str]:
-    """One comparison's declaration: the months of the run set inside the comparison's span."""
     return {pd.Period(m, "M"): BLANK for m in run_set if first <= pd.Period(m, "M") <= last}
 
 
 def check_declaration(declared: Mapping[pd.Period, str], run_set: list, first: pd.Period,
                       last: pd.Period = crit.SCREEN_END) -> None:
-    """Refuse unless a declaration equals the run set cut to the span, every month with the reason ``BLANK``."""
     expected = {pd.Period(m, "M") for m in run_set if first <= pd.Period(m, "M") <= last}
     if set(declared) != expected or any(reason != BLANK for reason in declared.values()):
         raise refuse("declaration_invalid", "a declaration must equal the run set cut to the span")
 
 
 def without(series: pd.Series, declared: Mapping[pd.Period, str]) -> pd.Series:
-    """A declared blank month has no row in any series of the comparison (``m55_criteria.check_series``)."""
     return series[~series.index.isin(pd.PeriodIndex(list(declared), freq="M"))]
 
 
-# Book reports -----------------------------------------------------------------------------
-
 def monthly_vwretd(data: w.WrdsData, first: pd.Period) -> pd.Series:
-    """Legacy S&P 500 ``vwretd`` compounded by calendar month, ``first`` to 1992-12; a missing day leaves its month
-    missing (never filled). Only rows up to the last screen row are read."""
     last = screen_end(data)
     cal = w.calendar(data)
     legacy = w.frame(data, "crsp_dsp500_legacy", ["caldt", "vwretd"])
@@ -847,8 +754,6 @@ def monthly_vwretd(data: w.WrdsData, first: pd.Period) -> pd.Series:
 
 
 def check_months(*series: pd.Series, last: pd.Period = crit.SCREEN_END, period: str = "screen") -> None:
-    """Refuse when a monthly series passed to the criteria holds a month after ``last`` (1992-12 for the screen),
-    or, in the check period, a ``CHECK_GAP_MONTHS`` month."""
     if any(len(s) and s.index.max() > last for s in series):
         raise refuse(END_REASONS[period], f"a monthly series holds a month after {last}")
     if period == "check" and any(s.index.isin(crit.CHECK_GAP_MONTHS).any() for s in series):
@@ -857,7 +762,6 @@ def check_months(*series: pd.Series, last: pd.Period = crit.SCREEN_END, period: 
 
 def mean_gap(book: pd.Series, benchmark: pd.Series, declared: Mapping[pd.Period, str], period: str = "screen",
              last: pd.Period = crit.SCREEN_END) -> dict[str, Any]:
-    """Annual mean gap, TE, and correlation of book - benchmark over the months of ``period`` with values."""
     check_months(book, benchmark, last=last, period=period)
     span = book.index
     clean_ = crit.check_paired({"book": without(book, declared),
@@ -904,20 +808,17 @@ def r4_counts(summary: Mapping[str, Any], events: pd.DataFrame, end: pd.Timestam
 
 
 def fragility(primary: Mapping[str, float], rerun: Mapping[str, float]) -> dict[str, Any]:
-    """R4: a sign flip of an active annual mean between the primary run and the loader last_close rerun."""
     return {key: {"primary": primary[key], "last_close": rerun[key],
                   "fragile": tilt.sign(primary[key]) != tilt.sign(rerun[key])} for key in primary}
 
 
 def label_months(daily: pd.Series) -> pd.PeriodIndex:
-    """The holding month of each measured daily row (``m55_index_tilt.monthly_returns``: the first row joins the next)."""
     labels = daily.index.to_period("M").to_numpy().copy()
     labels[0] = labels[0] + 1
     return pd.PeriodIndex(labels, freq="M")
 
 
 def rebalance_counts(table: pd.DataFrame) -> dict[str, Any]:
-    """Counts and B2 records from the engine rebalance table (reports_owed.counts and b2)."""
     traded = table["members"] - table["unknown_event_excluded"]
     b2 = table[table["unknown_event_excluded"] > 0]
     return {"rebalances": len(table), "members_mean": float(table["members"].mean()),
@@ -938,7 +839,6 @@ def by_year(daily: pd.Series) -> dict[str, float]:
 
 
 def post_publication(active: pd.Series, publication_year: int) -> dict[str, Any]:
-    """reports_owed.post_publication_split: the active months after and before the publication year (OI-08)."""
     after = active.index.year > publication_year
     return {"publication_year": publication_year,
             "months_after": int(after.sum()), "months_before": int((~after).sum()),
@@ -982,8 +882,6 @@ def tilt_stats(found: Mapping[str, Any], declared: Mapping[pd.Period, str], fram
             "post_publication": None if publication_year is None else post_publication(active, publication_year)}
 
 
-# Member census (R6 by later exit class) ---------------------------------------------------
-
 def shares(counts: Mapping[str, int], totals: Mapping[str, int]) -> dict[str, float | None]:
     return {c: (counts.get(c, 0) / totals[c] if totals.get(c) else None) for c in EXIT_CLASSES}
 
@@ -994,14 +892,12 @@ def per_class(counter: Counter) -> dict[str, int]:
 
 def census(inputs: tilt.TiltInputs, dates: pd.DatetimeIndex, last: pd.Period = crit.SCREEN_END,
            period: str = "screen") -> dict[pd.Timestamp, dict[str, Any]]:
-    """Each rebalance's target members from the engine's own ``rebalance_members`` (row r - 1 only)."""
     check_engine_cut(inputs, last, period)
     disappearances, returns, first_return = tilt.prepare(inputs)
     return {date: tilt.rebalance_members(inputs, date, returns, disappearances, first_return) for date in dates}
 
 
 def pool_missing(inputs: tilt.TiltInputs, date: pd.Timestamp, setup: Mapping[str, Any]) -> pd.Series:
-    """The ME reason of each pool member without ME at r - 1, as ``rebalance_members`` counts them."""
     calendar = inputs.prices.index
     t = calendar.get_loc(date) - 1
     events = inputs.disappearances
@@ -1016,8 +912,6 @@ def pool_missing(inputs: tilt.TiltInputs, date: pd.Timestamp, setup: Mapping[str
 
 def r6_members(inputs: tilt.TiltInputs, setups: Mapping[pd.Timestamp, Mapping[str, Any]],
                exits: Mapping[str, str], unseen: set, blanked: Mapping[str, int]) -> dict[str, Any]:
-    """ME missing by reason, unpriced, basis_unseen, and blanked-window pool cells by later exit class over the
-    rebalances (``blanked``: ``blanked_windows`` by exit class on the same rebalances)."""
     me = {r: Counter() for r in tilt.ME_REASONS}
     unpriced, basis_unseen, pool = Counter(), Counter(), Counter()
     calendar = inputs.prices.index
@@ -1039,7 +933,6 @@ def r6_members(inputs: tilt.TiltInputs, setups: Mapping[pd.Timestamp, Mapping[st
 
 def c_zero_by_exit(inputs: tilt.TiltInputs, setups: Mapping[pd.Timestamp, Mapping[str, Any]], table: pd.DataFrame,
                    exits: Mapping[str, str]) -> dict[str, Any]:
-    """c = 0 by reason and later exit class for a single-signal run, checked against the engine counts."""
     calendar = inputs.prices.index
     (signal,) = inputs.signal_ids
     out = {key: Counter() for key in ("few_signals", "short_history", "window_gap")}
@@ -1063,7 +956,6 @@ def c_zero_by_exit(inputs: tilt.TiltInputs, setups: Mapping[pd.Timestamp, Mappin
 
 
 def ratio_members(setup: Mapping[str, Any]) -> tuple[pd.Index, pd.Index]:
-    """Gap and limiting members of the low-risk ratio, by the rule of ``whole_book_ratio`` (IDs for the R6 split)."""
     traded = setup["traded"]
     missing = setup["window"][traded].isna().to_numpy()
     seen = np.logical_or.accumulate(~missing, axis=0) | ~setup["short"][traded].to_numpy(dtype=bool)
@@ -1072,16 +964,12 @@ def ratio_members(setup: Mapping[str, Any]) -> tuple[pd.Index, pd.Index]:
 
 
 def unseen_cells(data: w.WrdsData) -> set:
-    """(PERMNO, date) daily rows whose share basis was not observed (loader ``basis_unseen``)."""
     me = w.member_market_equity(data)
     rows = w.daily(data).loc[me.index, ["permno", "date"]][me["basis_unseen"].notna().to_numpy()]
     return set(zip(rows["permno"].astype(int), rows["date"]))
 
 
-# Coverage reports -------------------------------------------------------------------------
-
 def cell_table(members: pd.DataFrame, reasons: pd.DataFrame, member_exit: np.ndarray) -> pd.DataFrame:
-    """One row per member cell of a return-month panel: year, later exit class, and reason (``valid`` for a value)."""
     rows, cols = np.nonzero(members.to_numpy(dtype=bool))
     label = reasons.to_numpy(dtype=object)[rows, cols]
     return pd.DataFrame({"year": members.index.year[rows], "exit": member_exit[cols],
@@ -1117,7 +1005,6 @@ def signal_coverage(members: pd.DataFrame, reasons: pd.DataFrame, member_exit: n
 
 
 def member_me(data: w.WrdsData, dates: pd.DatetimeIndex, columns: pd.Index) -> pd.DataFrame:
-    """D5 ME of the member PERMNOs at ``dates`` (rows) and ``columns`` (PERMNOs), missing as NaN."""
     me = w.member_market_equity(data)
     rows = w.daily(data).loc[me.index, ["permno", "date"]].assign(me=me["market_equity"].to_numpy())
     rows = rows[rows["date"].isin(dates)]
@@ -1125,8 +1012,6 @@ def member_me(data: w.WrdsData, dates: pd.DatetimeIndex, columns: pd.Index) -> p
 
 
 def s2_size(members: pd.DataFrame, reasons: pd.DataFrame, me: pd.DataFrame) -> dict[str, Any]:
-    """reports_owed.s2_short_history: by year, the share of S2 member cells typed short_history and the mean ME
-    percentile (among members with ME at the decision row) of S2 short_history and S2 valid members."""
     rank = me.where(members.to_numpy()).rank(axis=1, pct=True)
     short = members & (reasons == "short_history")
     valid = members & reasons.isna()
@@ -1143,12 +1028,6 @@ def s2_size(members: pd.DataFrame, reasons: pd.DataFrame, me: pd.DataFrame) -> d
 
 
 def s2_basis_quarters(inputs: sig.SignalInputs, last: pd.Timestamp) -> dict[str, dict[str, int]]:
-    """reports_owed.s2_history_rule: member quarters whose ``cfacshr`` at rdq differs from the one at the known date.
-
-    One count per quarter (its EPS row), by the year of its known date (the share basis), up to ``last``: the gvkey
-    links one to one to a PERMNO that is a member at that date. ``changed`` and ``same`` use the two as-of factor
-    reads of ``m55_signals`` (at most one month old); ``unread`` counts quarters where either read fails.
-    """
     check_inputs_cut(inputs, last)
     data = sig._Signals(inputs)
     links, members, out = {}, {}, defaultdict(Counter)
@@ -1171,10 +1050,7 @@ def s2_basis_quarters(inputs: sig.SignalInputs, last: pd.Timestamp) -> dict[str,
     return {y: {k: int(c.get(k, 0)) for k in ("changed", "same", "unread")} for y, c in sorted(out.items())}
 
 
-# Stages -----------------------------------------------------------------------------------
-
 def coverage_stage(data: w.WrdsData, trial: Mapping[str, Any]) -> dict[str, Any]:
-    """Validity counts and real starts (no return), ME coverage, the missingness census, and S7 early coverage."""
     cal = w.calendar(data)
     ends = month_ends(cal)
     last = screen_end(data)
@@ -1193,7 +1069,6 @@ def coverage_stage(data: w.WrdsData, trial: Mapping[str, Any]) -> dict[str, Any]
     me = member_me(data, decision, members.columns).set_axis(members.index, axis=0)
     signals["S2"]["short_history_size"] = s2_size(members, reasons["S2"], me)
     signals["S2"]["basis_quarters_by_year"] = s2_basis_quarters(segment_inputs(inputs, False), last)
-    # S7 by return month in 1963 and 1964, and the basis_unseen cells at its two anchor rows.
     unseen = unseen_cells(data)
     s7 = {}
     for month in S7_MONTHS:
@@ -1226,7 +1101,7 @@ def coverage_stage(data: w.WrdsData, trial: Mapping[str, Any]) -> dict[str, Any]
         hit = days[days["basis_unseen"] == case]
         basis[case] = {"by_year": {str(y): int(n) for y, n in hit["year"].value_counts().sort_index().items()},
                        "last": hit["date"].max() if len(hit) else None}
-    anchor = next(d for d in ends if cal.get_loc(d) >= tilt.COV_ROWS + 1)    # r - 1 holds 252 returns
+    anchor = next(d for d in ends if cal.get_loc(d) >= tilt.COV_ROWS + 1)
     return {"header": header(trial), "signals": signals, "s7_early": s7,
             "me_coverage": {"by_year": w._shares(screen_days, "year"), "by_exit_class": w._shares(screen_days, "exit"),
                             "basis_unseen_member_days_to_1992": basis},
@@ -1237,11 +1112,10 @@ def coverage_stage(data: w.WrdsData, trial: Mapping[str, Any]) -> dict[str, Any]
 
 
 def calibration_stage(data: w.WrdsData, trial: Mapping[str, Any]) -> dict[str, Any]:
-    """The low-risk calibration, once, on the primary panel over the rebalances that form 1963-07 to 1992-12."""
     frames = frames_for(data, "primary")
     cal = w.calendar(data)
     start, last = window(cal, crit.SCREEN_START)
-    end = month_ends(cal)[crit.SCREEN_END - 1]          # the last rebalance that forms a screen month (1992-12)
+    end = month_ends(cal)[crit.SCREEN_END - 1]
     inputs = inputs_for(frames, no_signal(frames), start, last)
     check_engine_cut(inputs)
     result = tilt.calibrate_lowrisk(inputs, tilt.LOWRISK_GRID, tilt.LOWRISK_TARGET_RATIO, start, end)
@@ -1280,16 +1154,6 @@ def calibration_stage(data: w.WrdsData, trial: Mapping[str, Any]) -> dict[str, A
 def engine_pair(frames: Mapping[str, Mapping[str, Any]], signals: Mapping[str, Mapping[str, pd.DataFrame]],
                 start: pd.Timestamp, end: pd.Timestamp, period: str = "screen",
                 half_spread: pd.DataFrame | None = None, min_valid: int | None = None) -> dict[str, dict[str, Any]]:
-    """The R4 pair (V1): one engine call per loader run, each read only at its own event run.
-
-    The primary run is ``runs[(case, "primary")]`` of the call on ``tilt_frames(run="primary")``; the rerun is
-    ``runs[(case, "last_close")]`` of the call on ``tilt_frames(run="last_close")``. The engine's single-call
-    fields ``fragile_active_sign`` and ``fragile_lowrisk_active_sign`` are never read.
-
-    Screen months use ``SCREEN_COST_SCHEDULE`` with no half-spread panel (``books.costs.which_schedule``); confirm
-    and check runs use ``COST_SCHEDULE`` with the half-spread panel. ``min_valid`` replaces ``half_rule(n)`` (the
-    Family A baseline, OI-06).
-    """
     if (period == "screen") != (half_spread is None):
         raise refuse("schedule_invalid", "the half-spread override applies in the confirm and check runs only")
     out = {}
@@ -1297,7 +1161,6 @@ def engine_pair(frames: Mapping[str, Mapping[str, Any]], signals: Mapping[str, M
         inputs = inputs_for(frames[run], signals[run], start, end)
         if min_valid is not None:
             inputs = replace(inputs, min_valid=min_valid)
-        # The screen windows keep the run 2 check (1992-12); a confirm or check window ends at its segment end.
         check_engine_cut(inputs, crit.SCREEN_END if period == "screen" else end.to_period("M"), period, half_spread)
         if half_spread is None:
             output = tilt.run_index_tilt(inputs, crit.SCREEN_COST_SCHEDULE)
@@ -1374,13 +1237,11 @@ def undefined_record(months: pd.PeriodIndex, declared: Mapping[pd.Period, str],
 
 
 def not_evaluated(short: list[str]) -> dict[str, Any]:
-    """The R4 fragility of a candidate with a run of fewer than 36 months: typed, never computed."""
     return {case: {"status": "not_evaluated", "reason": "screen_too_short", "short_runs": short} for case in CASES}
 
 
 def screen_stage(data: w.WrdsData, trial: Mapping[str, Any], out: Path, coverage: Mapping[str, Any],
                  look: Mapping[str, Any]) -> dict[str, Any]:
-    """Each candidate alone over its screen months, both loader runs, both cost cases; the reports owed."""
     exits = exit_map(data)
     cal = w.calendar(data)
     inputs = screen_inputs(data)
@@ -1415,7 +1276,6 @@ def screen_stage(data: w.WrdsData, trial: Mapping[str, Any], out: Path, coverage
         result["candidates"][s] = item
         entries = []
         if "primary" in short:
-            # A typed record for every run and cost case, and no engine call or return for this candidate.
             for run in RUNS:
                 if first is not None:
                     check_declaration(declared[run], run_sets[run], first)
@@ -1489,7 +1349,6 @@ def screen_stage(data: w.WrdsData, trial: Mapping[str, Any], out: Path, coverage
 
 
 def freeze_stage(screen: Mapping[str, Any], out: Path) -> dict[str, Any]:
-    """Freeze the shortlist from the gated screen records; the digest is saved before any confirm month opens."""
     frozen = crit.freeze_shortlist(screen["result"]["records_for_freeze"])
     crit.verify_frozen_screen(frozen, frozen["digest_sha256"])
     log(out, {"stage": "freeze", "call": "freeze_shortlist", "declaration": {
@@ -1498,10 +1357,7 @@ def freeze_stage(screen: Mapping[str, Any], out: Path) -> dict[str, Any]:
             "shortlist": frozen["shortlist"]}
 
 
-# Confirm and check: segments, inputs, and reports --------------------------------------------
-
 def check_period_end(cal: pd.DatetimeIndex) -> pd.Period:
-    """``periods.check.segments``: the last month M with a calendar row in M + 1 (expected 2025-11)."""
     last = cal[-1].to_period("M") - 1
     if last < POST_SEAL_FIRST:
         raise refuse("check_period_invalid", f"the calendar ends before {POST_SEAL_FIRST}")
@@ -1509,11 +1365,6 @@ def check_period_end(cal: pd.DatetimeIndex) -> pd.Period:
 
 
 def segment_plan(cal: pd.DatetimeIndex) -> dict[str, dict[str, Any]]:
-    """The run segments of ``periods.confirm.segments`` and ``periods.check.segments``, dates from the calendar.
-
-    A segment for return months ``first`` to ``last`` is anchored at the last row of ``first - 2`` (all cash),
-    first rebalances at the last row of ``first - 1``, and ends at the last row of ``last``.
-    """
     ends = month_ends(cal)
     spans = {"confirm": ("confirm", crit.CONFIRM_START, crit.CONFIRM_END),
              "check_pre_seal": ("check", crit.CHECK_START, PRE_SEAL_LAST),
@@ -1574,24 +1425,12 @@ def exit_gap_frames(frames: Mapping[str, Any], segment: Mapping[str, Any], run: 
 
 
 def segment_frames(data: w.WrdsData, run: str, segment: Mapping[str, Any]) -> dict[str, Any]:
-    """The loader frames of one segment, cut at its end row right after the load (``cut_frames``), with the
-    amendment 4 events (``exit_gap_frames``)."""
     return exit_gap_frames(cut_frames(w.tilt_frames(data, segment["anchor"], segment["end"], run), segment["end"]),
                            segment, run)
 
 
 def exit_gap_report(frames: Mapping[str, Any], weights: pd.DataFrame, exits: Mapping[str, str],
                     end: pd.Timestamp) -> dict[str, Any]:
-    """R4 report of the amendment 4 events of one segment and loader run, with no identifier.
-
-    It gives the events by later exit class, and those that CW-PIT holds at the last rebalance before W + 1
-    (``weights``: its post-trade holdings) by later exit class, with the sum of these holdings. Every book holds only
-    names that CW-PIT holds. ``priced_again`` and ``eligible_again`` count the events whose column has a close, or
-    is eligible, on a row after W + 1 and on or before ``end``: no book can hold the column again in the segment, and
-    the census leaves it out of the pool as a settled name. ``held_priced_again`` counts the held events whose column
-    has a close again: R1 settles these positions at W + 1 although a later close exists. ``d6_left_out`` counts the
-    D6 events that left the event table (``exit_gap_frames``).
-    """
     added = frames["exit_gap_events"]
     prices, eligible = frames["prices"].loc[:end], frames["eligible"].loc[:end]
     held, again = {}, Counter()
@@ -1612,7 +1451,6 @@ def exit_gap_report(frames: Mapping[str, Any], weights: pd.DataFrame, exits: Map
 
 
 def segment_months(panel: pd.DataFrame, segment: Mapping[str, Any]) -> pd.DataFrame:
-    """A rebalance-row panel indexed by the return month each row forms, kept to the segment's months."""
     months = panel.index.to_period("M") + 1
     keep = (months >= segment["first"]) & (months <= segment["last"])
     out = panel[keep]
@@ -1621,8 +1459,6 @@ def segment_months(panel: pd.DataFrame, segment: Mapping[str, Any]) -> pd.DataFr
 
 
 def market_level(data: w.WrdsData, rows: pd.DatetimeIndex, last: pd.Timestamp) -> pd.Series:
-    """The INDNO 1000200 total-return level on one seal segment's rows, 1.0 on its first row, cut at ``last``
-    (``candidates.family_a_baseline.crsp_inputs``). A missing market return refuses."""
     returns = w.benchmarks(data)["crsp_vw_market"].reindex(rows).to_numpy(dtype=float).copy()
     inside = np.asarray(rows <= last)
     returns[0] = 0.0
@@ -1634,7 +1470,6 @@ def market_level(data: w.WrdsData, rows: pd.DatetimeIndex, last: pd.Timestamp) -
 
 
 def dollar_volume(data: w.WrdsData, rows: pd.DatetimeIndex, columns: pd.Index, last: pd.Timestamp) -> pd.DataFrame:
-    """|dlyprc| x dlyvol on the frame rows up to ``last``, with the Gao and Ritter divisors on 'Q' rows (OI-12)."""
     daily = w.daily(data)
     part = daily[daily["permno"].astype(str).isin(columns) & daily["date"].isin(rows) & (daily["date"] <= last)]
     divisor = np.ones(len(part))
@@ -1649,12 +1484,6 @@ def dollar_volume(data: w.WrdsData, rows: pd.DatetimeIndex, columns: pd.Index, l
 
 
 def family_a_panel(data: w.WrdsData, frames: Mapping[str, Any], last: pd.Timestamp) -> dict[str, pd.DataFrame]:
-    """The six Family A signals (``family_a_signals``) on one segment's primary price path, masked by
-    eligibility, with no value after ``last``.
-
-    A signal whose window of ``warmup_rows`` rows ending at row t holds a ``path_break`` row is blank at t
-    (``P1_path_break``: a level window across a break is not known). One panel serves both loader runs.
-    """
     prices = frames["prices"]
     rows = prices.index
     raw = family_a_signals(prices, market_level(data, rows, last), dollar_volume(data, rows, prices.columns, last),
@@ -1669,8 +1498,6 @@ def family_a_panel(data: w.WrdsData, frames: Mapping[str, Any], last: pd.Timesta
 
 
 def quote_panels(table: pd.DataFrame, frames: Mapping[str, Any], last: pd.Timestamp) -> dict[str, pd.DataFrame]:
-    """The half-spread (bp), the quote reason, and the 'BA' flag of each frame cell, from quote rows up to
-    ``last`` (``m55_index_tilt.half_spreads``)."""
     rows, columns = frames["prices"].index, frames["prices"].columns
     part = table[table["date"].isin(rows) & (table["date"] <= last) & table["permno"].isin(columns)]
     keyed = part.set_index(["date", "permno"])
@@ -1686,7 +1513,6 @@ def quote_panels(table: pd.DataFrame, frames: Mapping[str, Any], last: pd.Timest
 
 def half_spread_report(book: Mapping[str, Any], quotes: Mapping[str, pd.DataFrame], exits: Mapping[str, str],
                        scale: float) -> dict[str, Any]:
-    """reports_owed.half_spread for one book, by year of the rebalance row r (quote cells at r - 1)."""
     trades = book["trades"]
     dates = trades.index
     rows = quotes["half_spread"].index
@@ -1726,8 +1552,6 @@ def half_spread_report(book: Mapping[str, Any], quotes: Mapping[str, pd.DataFram
 
 
 def monthly_spy(data: w.WrdsData, segment: Mapping[str, Any]) -> pd.Series:
-    """SPY total return (``benchmarks`` column ``spy``) compounded by calendar month over the segment's months, up to
-    its end row; a missing day refuses."""
     cal = w.calendar(data)
     rows = cal[(cal.to_period("M") >= segment["first"]) & (cal <= segment["end"])]
     daily = w.benchmarks(data)["spy"].reindex(rows)
@@ -1739,8 +1563,6 @@ def monthly_spy(data: w.WrdsData, segment: Mapping[str, Any]) -> pd.Series:
 
 def signal_sets(panels: Mapping[str, Any], frames: Mapping[str, Mapping[str, Any]], dates: pd.DatetimeIndex,
                 shortlist: list[str], family: Mapping[str, pd.DataFrame]) -> dict[str, dict[str, Any]]:
-    """The composite of the frozen shortlist (``half_rule(n)``), S1 to S8 alone (``half_rule(1)``), and the Family A
-    baseline (``MIN_VALID_SIGNALS``, OI-06). Each S1 to S8 frame is built once per loader run."""
     single = {s: {run: signal_frame(panels, s, frames[run], dates) for run in RUNS} for s in sig.SIGNAL_IDS}
     sets = {COMPOSITE: {"signals": {run: {s: single[s][run] for s in shortlist} for run in RUNS}, "min_valid": None}}
     sets.update({s: {"signals": {run: {s: single[s][run]} for run in RUNS}, "min_valid": None} for s in sig.SIGNAL_IDS})
@@ -1749,13 +1571,11 @@ def signal_sets(panels: Mapping[str, Any], frames: Mapping[str, Mapping[str, Any
 
 
 def publication_years(name: str, shortlist: list[str], publication: Mapping[str, int]) -> list[int]:
-    """OI-08 years of a set: one per single signal, the shortlist years for the composite, none for Family A."""
     ids = shortlist if name == COMPOSITE else [] if name == FAMILY_A_SET else [name]
     return sorted({publication[s] for s in ids})
 
 
 def segment_r6(panels: Mapping[str, Any], segment: Mapping[str, Any], exits: Mapping[str, str]) -> dict[str, Any]:
-    """reports_owed.r6 signal part: each signal's reason counts by year and its reason shares by later exit class."""
     members = segment_months(panels["members"], segment)
     member_exit = np.array([exits[str(p)] for p in members.columns])
     out = {}
@@ -1770,8 +1590,6 @@ def segment_r6(panels: Mapping[str, Any], segment: Mapping[str, Any], exits: Map
 
 
 def member_day_report(data: w.WrdsData, segments: list[Mapping[str, Any]], exits: Mapping[str, str]) -> dict[str, Any]:
-    """me_coverage, the basis_unseen cases, and bid_ask_midpoint_share over the member-days of the segments
-    (rows after each anchor up to its end row)."""
     days = w.member_days(data)
     keep = np.zeros(len(days), dtype=bool)
     for segment in segments:
@@ -1788,13 +1606,6 @@ def member_day_report(data: w.WrdsData, segments: list[Mapping[str, Any]], exits
 
 def run_segment(data: w.WrdsData, quotes: pd.DataFrame, segment: Mapping[str, Any], shortlist: list[str],
                 exits: Mapping[str, str], publication: Mapping[str, int], unseen: set) -> dict[str, Any]:
-    """Every signal set on one segment: both loader runs, both cost cases, the half-spread override.
-
-    Returns the monthly series of each set, run, and case, the declaration of each run, and the reports owed. The
-    blank set of a run is that of its CW-PIT book (same in every set), and each other book must lie inside it. The
-    frames of both loader runs hold the amendment 4 events (``segment_frames``), so every census, engine call, and
-    R4 count of the segment includes them; ``exit_gap_events`` of each run reports them.
-    """
     period, anchor, end, last = segment["period"], segment["anchor"], segment["end"], segment["last"]
     frames = {run: segment_frames(data, run, segment) for run in RUNS}
     rows, columns = frames["primary"]["prices"].index, frames["primary"]["prices"].columns
@@ -1889,9 +1700,6 @@ def run_segment(data: w.WrdsData, quotes: pd.DataFrame, segment: Mapping[str, An
 
 
 def s2_seal_quarters(inputs: sig.SignalInputs, first_post: pd.Timestamp, last: pd.Timestamp) -> dict[str, int]:
-    """reports_owed.s2_history_rule: member quarters with rdq before the first post-seal row and a known date on or
-    after it, by year of the known date. They have no S2 value, because signals are built per seal segment.
-    Membership and links are read as in ``s2_basis_quarters``."""
     check_inputs_cut(inputs, last, "check")
     data = sig._Signals(inputs)
     links, members, out = {}, {}, Counter()
@@ -1911,9 +1719,6 @@ def s2_seal_quarters(inputs: sig.SignalInputs, first_post: pd.Timestamp, last: p
 
 
 def open_gate(trial: Mapping[str, Any], payloads: Mapping[str, dict], digests: Mapping[str, str]) -> tuple:
-    """The frozen-screen gate of every confirm and check call, on the run 2 digest that amendment 3 states, and
-    test B as stopped (amendment 2): p_B = 1.0 in Holm. Another calibration decision would need test B, which this
-    trial file no longer runs, so it refuses (a stop for the owner)."""
     record = payloads["freeze"]["result"]["record"]
     digest = run2_digest(trial)
     if not crit.verify_frozen_screen(record, digest):
@@ -1925,13 +1730,11 @@ def open_gate(trial: Mapping[str, Any], payloads: Mapping[str, dict], digests: M
 
 
 def three(series: Mapping[str, pd.Series], spy: pd.Series, declared: Mapping[pd.Period, str]) -> tuple:
-    """The composite, SPY, and CW-PIT series of one comparison without the declared blank months."""
     return without(series["tilt"], declared), without(spy, declared), without(series["cw"], declared)
 
 
 def set_means(series: Mapping[str, dict], spy: pd.Series, declared: Mapping[str, dict], period: str,
               entries: list, stage: str, span: list) -> dict[str, dict]:
-    """``composite_means`` of every set, loader run, and cost case (the sign rules and the R4 comparison)."""
     out: dict[str, dict] = {}
     for name, runs in series.items():
         out[name] = {run: {} for run in RUNS}
@@ -1945,7 +1748,6 @@ def set_means(series: Mapping[str, dict], spy: pd.Series, declared: Mapping[str,
 
 
 def set_fragility(means: Mapping[str, dict]) -> dict[str, dict]:
-    """R4 (reports_owed.fragility): a sign flip of an active annual mean between the two loader runs."""
     return {name: {case: fragility({k: runs["primary"][case][k] for k in ("vs_spy", "vs_cw")},
                                    {k: runs["last_close"][case][k] for k in ("vs_spy", "vs_cw")}) for case in CASES}
             for name, runs in means.items()}
@@ -1953,7 +1755,6 @@ def set_fragility(means: Mapping[str, dict]) -> dict[str, dict]:
 
 def oi09(series: Mapping[str, dict], spy: pd.Series, declared: Mapping[str, dict], means: Mapping[str, dict],
          period: str, last: pd.Period, entries: list, stage: str, span: list) -> dict[str, dict]:
-    """OI-09: CW-PIT against SPY, and both terms of tilt - SPY = (tilt - CW-PIT) + (CW-PIT - SPY) for the composite."""
     out: dict[str, dict] = {run: {} for run in RUNS}
     for run in RUNS:
         for case in CASES:
@@ -1995,8 +1796,6 @@ def secondary(record: Mapping[str, Any], digest: str, series: Mapping[str, dict]
 
 def baseline_screen(data: w.WrdsData, look: Mapping[str, Any], exits: Mapping[str, str],
                     entries: list) -> dict[str, Any]:
-    """The Family A baseline over the screen months (``family_a_baseline.role``): cut at 1992-12-31,
-    ``SCREEN_COST_SCHEDULE``, no half-spread panel, the look's blank set of each run. Not in the freeze."""
     cal = w.calendar(data)
     frames = {run: frames_for(data, run) for run in RUNS}
     start, end = window(cal, crit.SCREEN_START)
@@ -2092,14 +1891,6 @@ def confirm_stage(data: w.WrdsData, quotes: w.WrdsData, trial: Mapping[str, Any]
 
 def check_stage(data: w.WrdsData, quotes: w.WrdsData, trial: Mapping[str, Any], out: Path,
                 payloads: Mapping[str, dict], digests: Mapping[str, str]) -> dict[str, Any]:
-    """The check means and the test A label over 2014-04 to ``check_period_end``, ``CHECK_GAP_MONTHS`` left out.
-
-    Each series joins the pre-seal and post-seal segments, and the declaration joins their blank sets
-    (``P1_path_break``). ``decide_a`` takes the Holm p_A and the confirm and 2x means of the confirm stage. The
-    check runs after a confirm stop. A secondary member reports its check means only (``composite_test`` is a
-    confirm-period statistic). As in the confirm stage, the quote values are parsed only after ``open_gate``, and
-    ``quote_table`` checks the keys of the whole quote copy before each segment cuts the values at its end row.
-    """
     record, digest, _ = open_gate(trial, payloads, digests)
     entries: list = [{"stage": "check", "call": "verify_frozen_screen", "expected_digest": digest, "output": True}]
     confirm = payloads["confirm"]["result"]
@@ -2161,14 +1952,6 @@ def check_stage(data: w.WrdsData, quotes: w.WrdsData, trial: Mapping[str, Any], 
 def run_stage(stage: str, data: w.WrdsData, out: Path, tracked: Mapping[str, Any] | None = None,
               repo: Path = REPO, quotes: w.WrdsData | str | Path | None = None,
               tracked_quotes: Mapping[str, Any] | None = None) -> str:
-    """Run one stage after its gates; return the stage digest. Once the output folder is valid, a refusal of the
-    quote copy, of a gate, or of the stage is appended to the run log.
-
-    Every stage needs the quote copy of the second pull: ``main`` gives the root of its folder, and ``quote_files``
-    checks it here; a test may give a checked copy. The tracked quote manifest is ``QUOTE_MANIFEST`` unless
-    ``tracked_quotes`` is given. Both data digests enter ``data_files_sha256``. No quote value is parsed before these
-    checks and the earlier stage files pass; the confirm and check stages parse them after ``open_gate`` (R9).
-    """
     if stage not in STAGES:
         raise refuse("stage_invalid", stage)
     out = check_out(out)

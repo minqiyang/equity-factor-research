@@ -1,5 +1,3 @@
-"""Structural checks for the governance constitution, standing grants, and handoff freshness."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -25,7 +23,6 @@ HISTORICAL_GRANT_PHRASES = [
     "is authorized to autonomously",
 ]
 GRANT_SHINGLE_WORDS = 8
-# Immutable owner source text of each standing grant: heading -> (commit, file, text).
 SOURCE_GRANTS = {
     "Standing Same-Change Publication": (
         "e2476a2",
@@ -71,7 +68,6 @@ def _normalize(text: str) -> str:
 
 
 def _grant_quotes(authority: str) -> list[str]:
-    """Return the quoted source text of each grant in the authority record."""
     quotes = []
     for heading in re.findall(r"^## (.+)$", authority, re.MULTILINE):
         lines = _section(authority, heading).splitlines()
@@ -176,8 +172,6 @@ def test_agents_constitution_stays_bounded_with_twelve_invariants() -> None:
 
 
 def test_agents_states_the_three_tiers_of_an_invariant_finding() -> None:
-    # Owner decision of 2026-10-09: an R1-R12 finding is executed, latent, or an
-    # R11 or R12 item, and a latent finding stays a defect.
     constraints = " ".join(_section(_read("AGENTS.md"), "Owner Process Constraints").split())
     for rule in (
         "An R1–R12 finding has one of three tiers",
@@ -256,7 +250,6 @@ def test_grant_guard_detects_copied_grant_text(copy: str) -> None:
 
 @pytest.mark.parametrize("index", [0, 1])
 def test_grant_guard_detects_grant_text_without_historical_phrases(index: int) -> None:
-    """An adapted copy without any historical phrase still matches word runs."""
     quotes = _grant_quotes(_read("AUTHORITY.md"))
     text = _normalize(quotes[index])
     for phrase in HISTORICAL_GRANT_PHRASES:
@@ -274,8 +267,6 @@ def test_grant_guard_detects_a_partial_copy() -> None:
 
 
 def test_north_star_states_core_question_objective_and_decision_rule() -> None:
-    # North Star v2 (owner decision 2026-09-28) replaces the edge thesis, hurdle,
-    # and kill criteria with a core question, an objective, and a decision rule.
     north_star = _read("docs/north_star.md")
     for heading in ("Core Question", "Objective And Benchmark", "Decision Rule"):
         assert _section(north_star, heading).strip()
@@ -285,15 +276,12 @@ def test_north_star_states_core_question_objective_and_decision_rule() -> None:
 @pytest.mark.parametrize(
     "history,checkpoint,merges",
     [
-        # A skipped PR number is still one merged PR.
         ([("c258", "feat: b (#258)"), ("c255", "feat: a (#255)")], "c255", 1),
-        # Out-of-order PR numbers still count merges, not identifiers.
         (
             [("c257", "fix: c (#257)"), ("c300", "feat: b (#300)"), ("c299", "feat: a (#299)")],
             "c299",
             2,
         ),
-        # Feature commits on a stacked branch carry no merge subject.
         ([("f2", "fix: y"), ("f1", "docs: x"), ("c256", "docs: v8 (#256)")], "c256", 0),
     ],
 )
@@ -329,7 +317,6 @@ def test_cjk_guard_detects_chinese_and_ignores_english() -> None:
 
 
 def test_tracked_text_is_english_only() -> None:
-    """Owner rule (2026-09-28): repository text is English only; no Chinese characters."""
     offenders = []
     for relative_path in _tracked_files():
         path = PROJECT_ROOT / relative_path
@@ -344,7 +331,6 @@ def test_tracked_text_is_english_only() -> None:
 
 
 PRIVATE_PATH_TEXT = re.compile(r"(?:/Users|/home)/[A-Za-z0-9._-]+|private_data/")
-# Guard patterns that forbid private path text.
 PRIVATE_PATH_ALLOWED = {
     ("tests/test_governance_constitution.py", "private_data/"),
     ("tests/test_ledger_track_b_v7_design.py", "private_data/"),
@@ -371,7 +357,6 @@ def test_private_path_guard_detects_home_and_private_data_paths() -> None:
 
 
 def test_tracked_text_names_no_private_path() -> None:
-    """R11: the repository is public; tracked text names no home path and no private data path."""
     offenders = []
     for relative_path in _tracked_files():
         path = PROJECT_ROOT / relative_path

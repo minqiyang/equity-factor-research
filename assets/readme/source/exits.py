@@ -11,19 +11,18 @@ from art import (DASH_OPEN, MARGIN, SIZE_LABEL, SIZE_NOTE, SIZE_VALUE, SW_HAIR, 
 
 W, H = 1200, 376
 CAP, YES, TRUNK, NO, FAIL, RUN2 = 52, 104, 160, 216, 264, 328
-DOT = 152                     # the last close: where both tracks start
-COL1 = DOT + 16               # trunk and rerun labels
-D1 = 368                      # "exit return in the data?"
-R = 5 * 2 ** 0.5              # a decision: a 10 px stage node turned 45 degrees
-COL2 = D1 + 24                # yes and no labels
-FORK = 576                    # the cause default splits
-COL3 = FORK + 24              # the two default rules
-BR = 848                      # the primary run gathers
-GAP = 8                       # space each side of a count set into its line
+DOT = 152
+COL1 = DOT + 16
+D1 = 368
+R = 5 * 2 ** 0.5
+COL2 = D1 + 24
+FORK = 576
+COL3 = FORK + 24
+BR = 848
+GAP = 8
 
 
 def label(d: Doc, x: float, y: float, cond: str, act: str, act_cls: str = "ink") -> None:
-    """'cond: act' above a line at y, the condition in mute and the action in ink (or accent)."""
     lead = f"{cond}: "
     d.text(lead, x, y - 14, SIZE_LABEL, "mute")
     d.text(act, x + bm.width(lead, SIZE_LABEL), y - 14, SIZE_LABEL, act_cls)
@@ -31,7 +30,6 @@ def label(d: Doc, x: float, y: float, cond: str, act: str, act_cls: str = "ink")
 
 def run(d: Doc, x0: float, x1: float, y: float, n: str, nx: float, cls: str = "mute", sw: float = SW_HAIR,
         n_cls: str = "ink") -> None:
-    """A line from x0 to x1 at y, broken around the count n (16 bold) set into it at nx."""
     w = bm.width(n, SIZE_VALUE, "bold")
     if nx - GAP - x0 > GAP:
         d.line(x0, y, nx - GAP, y, cls, sw)
@@ -47,14 +45,12 @@ def build():
     d = Doc("exits", W, H)
     d.text("confirm 1993-2014, our index, counts of held exits", MARGIN, CAP, SIZE_NOTE, "mute")
 
-    # the held stock: an illustrative price path that stops at its last close
     v = walk(27, seed=98)
     k = 30 / (max(v) - min(v))
     pts = [(MARGIN + 4 * i, TRUNK - (x - v[-1]) * k) for i, x in enumerate(v)]
     d.path("M" + "L".join(f"{x:.2f} {y:.2f}" for x, y in pts), "ink", SW_MARK)
     d.circle(DOT, TRUNK, 3.5, "ink")
 
-    # primary run: every held exit asks one question first
     d.text("held stock leaves", COL1, TRUNK - 14, SIZE_LABEL, "ink")
     d.text("primary run", COL1, TRUNK + 28, SIZE_NOTE, "mute")
     run(d, DOT + 3.5 + GAP, D1 - R - 1, TRUNK, "303", COL1)
@@ -62,12 +58,10 @@ def build():
     diamond(d, D1, TRUNK)
     d.text("exit return known?", COL2, TRUNK + 5, SIZE_LABEL, "ink")
 
-    # yes: the return already in the data settles the exit
     d.path(f"M{D1} {TRUNK - R}V{YES}H{COL2 - GAP}", "mute", SW_HAIR)
     label(d, COL2, YES, "yes", "use it")
     run(d, COL2, BR + 0.5, YES, "302", COL2)
 
-    # no: the cause default, which splits by cause
     d.path(f"M{D1} {TRUNK + R}V{NO}H{COL2 - GAP}", "mute", SW_HAIR)
     label(d, COL2, NO, "no", "cause default")
     run(d, COL2, FORK, NO, "1", COL2)
@@ -78,12 +72,11 @@ def build():
     label(d, COL3, FAIL, "failure or unknown", "−100%", "accent")
     run(d, COL3, BR + 0.5, FAIL, "1", COL3, "accent", SW_MARK, "accent")
 
-    # the comparison: the right block ends on the frame edge
     fw = bm.width("fragile", SIZE_LABEL) + 16
     box_x = W - MARGIN - fw
     arr_x1 = box_x - 8
     sf_w = bm.width("sign flip?", SIZE_LABEL)
-    cmp_x = (arr_x1 - 32 - 12 - sf_w - 24) // 8 * 8      # the comparison diamond on the 8 px grid
+    cmp_x = (arr_x1 - 32 - 12 - sf_w - 24) // 8 * 8
     sf_x = cmp_x + 24
     arr_x0 = sf_x + sf_w + 12
 
@@ -91,7 +84,6 @@ def build():
     d.line(BR, TRUNK, cmp_x - R - 1, TRUNK, "mute", SW_HAIR)
     arrow_head(d, cmp_x - R - 1, TRUNK)
 
-    # second run: a separate loader run with its own held set
     d.circle(DOT, RUN2, 3.5, "ink")
     label(d, COL1, RUN2, "second run", "every exit at its last close")
     run(d, DOT + 3.5 + GAP, cmp_x + 0.5, RUN2, "320", COL1)

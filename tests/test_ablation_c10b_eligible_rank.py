@@ -1,10 +1,3 @@
-"""Eligibility-local Rank IC regressions for the C10b tiny-fixture repair.
-
-These checks are deterministic. They do not assert wall time. Intended RED on
-frozen B1 is the ineligible-row ranking/correlation skip; numerical contracts
-must remain GREEN on baseline, B1 and the repair.
-"""
-
 from __future__ import annotations
 
 import json

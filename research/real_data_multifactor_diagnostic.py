@@ -1,14 +1,3 @@
-"""Real-data 50-stock multi-factor diagnostic runner.
-
-This module loads the static blue-chip cohort and SPY.US benchmark from local
-EODHD Parquet files, then reuses the committed 62-trial multi-factor diagnostic
-path (52 classical price-volume alphas plus 12 composites and interactions).
-
-It is DIAGNOSTIC_ONLY. The static cohort is survivorship-biased and is not
-point-in-time universe evidence. Outputs are not profitability, strategy
-validation, or a 14-trial campaign run. The runner reads local files only.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -132,21 +121,15 @@ def _required_env_path(name: str) -> Path:
 
 
 def default_data_dir() -> Path:
-    """Return the local EODHD snapshot directory from ``EFR_EODHD_DATA_DIR`` (required)."""
-
     return _required_env_path(DEFAULT_DATA_DIR_ENV)
 
 
 def default_inventory_path() -> Path:
-    """Return the local coverage inventory path from ``EFR_EODHD_INVENTORY_PATH`` (required)."""
-
     return _required_env_path(DEFAULT_INVENTORY_PATH_ENV)
 
 
 @dataclass(frozen=True)
 class RealDataMultifactorDiagnosticConfig:
-    """Diagnostic settings for the local EODHD 50-stock runner."""
-
     data_dir: Path = field(default_factory=default_data_dir)
     inventory_path: Path = field(default_factory=default_inventory_path)
     start_date: str = DEFAULT_START_DATE
@@ -177,8 +160,6 @@ class RealDataMultifactorDiagnosticConfig:
 
 
 def to_mvp_config(config: RealDataMultifactorDiagnosticConfig) -> MultifactorDiagnosticConfig:
-    """Copy shared backtest fields onto the synthetic-runner config object."""
-
     return MultifactorDiagnosticConfig(
         rebalance_frequency=config.rebalance_frequency,
         top_n=config.top_n,
@@ -200,8 +181,6 @@ def to_mvp_config(config: RealDataMultifactorDiagnosticConfig) -> MultifactorDia
 
 
 def redact_local_path(path: Path | str | None) -> str:
-    """Replace machine-local paths with redacted placeholders in tracked outputs."""
-
     if path is None:
         return REDACTED_LOCAL_PATH
     resolved = Path(path).expanduser()
@@ -221,13 +200,6 @@ def redact_local_path(path: Path | str | None) -> str:
 
 
 def code_identity() -> dict[str, object]:
-    """Return the running checkout's Git commit and tracked-change state.
-
-    Together with `sample_sha256`, the configuration, and the metrics, this
-    run-level identity completes the minimal experiment ledger. Both fields are
-    None when Git metadata is unavailable.
-    """
-
     root = Path(__file__).resolve().parents[1]
     try:
         commit = subprocess.run(
@@ -258,13 +230,6 @@ def equal_weight_total_return(prices: pd.DataFrame) -> float:
 def _purged_cpcv_summary(
     returns: pd.DataFrame, config: RealDataMultifactorDiagnosticConfig
 ) -> dict[str, Any]:
-    """Purged CPCV summary with a typed status.
-
-    A sample too short for the declared split, purge, and embargo geometry
-    returns status 'unavailable' with its reason. Non-finite returns and
-    invalid parameters raise ValueError.
-    """
-
     if not np.isfinite(returns.to_numpy(dtype=float)).all():
         raise ValueError("CPCV strategy returns must be finite without NaN or Inf")
     reason = cpcv_geometry_unavailable_reason(
@@ -296,8 +261,6 @@ def evaluate_diagnostic_readiness(
     benchmark: pd.Series,
     config: RealDataMultifactorDiagnosticConfig | None = None,
 ) -> str:
-    """Evaluate diagnostic readiness dynamically based on data validation and alignment."""
-
     if any(panel.empty for panel in panels.values() if isinstance(panel, pd.DataFrame)):
         return "refused_empty_panels"
     if benchmark.empty or not benchmark.index.equals(panels["close"].index):
@@ -390,8 +353,6 @@ def build_adjusted_research_panels(
 def load_real_data_research_panels(
     config: RealDataMultifactorDiagnosticConfig,
 ) -> tuple[dict[str, pd.DataFrame], pd.Series, tuple[str, ...]]:
-    """Load cohort plus benchmark Parquet files into research OHLCV panels."""
-
     factor_symbols = _unique_symbols(config.symbols, field_name="symbols")
     if config.benchmark_symbol in factor_symbols:
         factor_symbols = tuple(
@@ -431,8 +392,6 @@ def run_real_data_multifactor_diagnostic(
     experiment_log_path: Path | None = None,
     write_outputs: bool = True,
 ) -> dict[str, Any]:
-    """Run the local EODHD 50-stock diagnostic and optionally write reports."""
-
     config = RealDataMultifactorDiagnosticConfig() if config is None else config
     run_code_identity = code_identity()
     mvp_config = to_mvp_config(config)
@@ -850,8 +809,6 @@ def _build_composites(
 
 
 def write_real_data_experiment_log(*, result: dict[str, Any]) -> dict[str, object]:
-    """Write a deterministic JSON log for the local EODHD diagnostic."""
-
     config: RealDataMultifactorDiagnosticConfig = result["config"]
     first_factor_id = result["alpha_ids"][0]
     first_backtest: BacktestResult = result["factors"][first_factor_id]["backtest"]
@@ -1046,8 +1003,6 @@ def write_real_data_experiment_log(*, result: dict[str, Any]) -> dict[str, objec
 
 
 def write_real_data_report(*, result: dict[str, Any]) -> None:
-    """Write human-readable markdown for the local EODHD diagnostic."""
-
     config: RealDataMultifactorDiagnosticConfig = result["config"]
     report_path = Path(result["report_path"])
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1441,8 +1396,6 @@ def main(
     report_path: Path = DEFAULT_REPORT_PATH,
     experiment_log_path: Path | None = None,
 ) -> None:
-    """Run the local EODHD diagnostic with default settings."""
-
     run_real_data_multifactor_diagnostic(
         report_path=report_path,
         experiment_log_path=experiment_log_path,

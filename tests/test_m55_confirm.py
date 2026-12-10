@@ -1,12 +1,3 @@
-"""Synthetic tests for the confirm and check stages of the Milestone 5.5 driver (card m55-confirm).
-
-The long world is the small world of ``test_m55_driver`` with 900013 as a new listing in 1970 (the calibration
-coverage stop, so test B is stopped), on a calendar to 2025-12-31 with no row from 2019-07-31 to 2020-07-31. It adds
-SPY, members with events after 1992, Compustat quarters from 2010, a listing after the seal, and a synthetic quote
-copy on disk with its manifest. Its chain runs from the coverage counts to the check stage. No test reads the WRDS
-folder or opens a network connection.
-"""
-
 from __future__ import annotations
 
 import json
@@ -55,28 +46,26 @@ LONG_CAL = long_calendar()
 
 
 def long_members(cal: pd.DatetimeIndex) -> list[Member]:
-    """The coverage-stop members, and members whose events fall in the confirm and check segments."""
     r = lambda date: row(cal, date)            # noqa: E731
     base = [replace(m, listed=r("1970-02-01"), facts_from=r("1970-02-01"), spell=None) if m.permno == 900013 else m
             for m in small_members(cal)]
     later = [
         Member(900019, 0.05, spell=(r("1994-03-01"), OPEN), last=r("2004-06-15"), delist=("MER", "UNAV", "CASH"),
-               y_return=0.15),                                                      # cash merger in the confirm
+               y_return=0.15),
         Member(900020, 0.03, spell=(r("1995-03-01"), OPEN), last=month_end(cal, "2009-05"),
-               delist=("GDR", "BKPY", "UNAV")),                                     # failure with no return
-        Member(900021, 0.07, spell=(r("1996-03-01"), OPEN), gp=month_end(cal, "2011-06")),   # a confirm path break
-        Member(900022, 0.02, spell=(r("1997-03-01"), OPEN), split=r("2016-04-29")),   # between rdq and known date
+               delist=("GDR", "BKPY", "UNAV")),
+        Member(900021, 0.07, spell=(r("1996-03-01"), OPEN), gp=month_end(cal, "2011-06")),
+        Member(900022, 0.02, spell=(r("1997-03-01"), OPEN), split=r("2016-04-29")),
         Member(900023, 0.06, spell=(r("2021-01-04"), OPEN), last=r("2024-04-15"), delist=("GLI", "UNAV", "PRCF"),
-               y_return=-1.0),                                                      # joins after the seal
-        Member(900024, -0.02, spell=(r("2018-03-01"), OPEN)),                       # held across the seal
+               y_return=-1.0),
+        Member(900024, -0.02, spell=(r("2018-03-01"), OPEN)),
         Member(900025, 0.04, listed=pd.Timestamp("2020-08-03"), facts_from=pd.Timestamp("2020-03-02"),
-               spell=(r("2021-01-04"), OPEN)),                                      # first share fact in the seal
+               spell=(r("2021-01-04"), OPEN)),
     ]
     return base + [replace(m, beta=1.8 if m.permno % 2 == 0 else 0.3) for m in later]
 
 
 def spy_frames(frames: dict[str, pd.DataFrame], cal: pd.DatetimeIndex) -> dict[str, pd.DataFrame]:
-    """Add SPY: daily rows from 1993-01-15 (first return 1993-01-29), the ticker row, and no index spell."""
     out = dict(frames)
     rows = member_rows(Member(SPY_PERMNO, 0.0, listed=row(cal, "1993-01-15"), drift=0.0004, vol=0.009), cal,
                        np.random.default_rng(99), pd.Series(0.0, index=cal))
@@ -88,7 +77,7 @@ def spy_frames(frames: dict[str, pd.DataFrame], cal: pd.DatetimeIndex) -> dict[s
 
 
 EXIT_GAP_PERMNO = 900026
-EXIT_GAP_W = "2004-05-03"                        # its last close and last eligible row in the confirm segment (W)
+EXIT_GAP_W = "2004-05-03"
 
 
 def exit_gap_member_frames(frames: dict[str, pd.DataFrame], cal: pd.DatetimeIndex) -> dict[str, pd.DataFrame]:
@@ -121,10 +110,6 @@ def exit_gap_member_frames(frames: dict[str, pd.DataFrame], cal: pd.DatetimeInde
 
 
 def long_world_frames(cal: pd.DatetimeIndex) -> dict[str, pd.DataFrame]:
-    """The long world. Compustat quarters from 2010 for 900001, 900002, and 900022 give S2 values in the confirm and
-    the check; the quarter of 2020-06-30 has rdq before 2020-08-03 and its known date after it. 900025 has no 2021
-    share fact, so its seal-window fact (basis_unseen seal) is read after the post-seal anchor. 900026 has the index
-    exit without a close of amendment 4 (``exit_gap_member_frames``)."""
     frames = exit_gap_member_frames(spy_frames(world_frames(long_members(cal), cal), cal), cal)
     rng = np.random.default_rng(13)
     quarters = pd.date_range("2010-03-31", "2025-06-30", freq="QE")
@@ -146,8 +131,6 @@ def long_world_frames(cal: pd.DatetimeIndex) -> dict[str, pd.DataFrame]:
 
 
 def quote_rows(dsf: pd.DataFrame, seed: int = 5) -> pd.DataFrame:
-    """One quote row per daily row from 1992-11 (half-spread 1 to 30 bp), with each invalid case on a few rows:
-    no quote row, both sides missing, one side missing, a side at 0, and ask below bid."""
     rng = np.random.default_rng(seed)
     rows = dsf[dsf["dlycaldt"] >= pd.Timestamp("1992-11-01")].reset_index(drop=True)
     h = rng.uniform(1.0, 30.0, len(rows)) / 10_000.0
@@ -167,7 +150,6 @@ QUOTE_PARTS = ("1993", "late", "nulldate")
 
 
 def quote_manifest(table: pd.DataFrame) -> dict:
-    """A synthetic quote manifest: one part with every row and two empty parts (no data file)."""
     files = {f"{d.QUOTE_STEM}/{part}.parquet": {"rows": len(table) if part == "1993" else 0,
                                                 "sha256": f"{k:064x}"} for k, part in enumerate(QUOTE_PARTS)}
     return {"vintage": VINTAGE, "files": files}
@@ -178,7 +160,6 @@ def make_quotes(table: pd.DataFrame) -> w.WrdsData:
 
 
 def run_one(name: str, data: w.WrdsData, out: Path, quotes: w.WrdsData) -> str:
-    """One stage; the in-memory quote copy's manifest is the tracked quote manifest."""
     return d.run_stage(name, data, out, TRACKED, quotes=quotes, tracked_quotes=quotes.manifest)
 
 
@@ -189,7 +170,6 @@ def long_frames() -> dict[str, pd.DataFrame]:
 
 @pytest.fixture(scope="module")
 def quotes(long_frames, tmp_path_factory) -> w.WrdsData:
-    """The long world's quote copy on disk as ``quote_files`` checks it: the manifest and the root, no value."""
     root = tmp_path_factory.mktemp("quotes") / "wrds_quotes_long"
     write_quotes(root, quote_rows(long_frames["crsp_dsf_v2"]))
     return d.quote_files(root)
@@ -197,8 +177,6 @@ def quotes(long_frames, tmp_path_factory) -> w.WrdsData:
 
 @pytest.fixture(scope="module")
 def long_chain(long_frames, quotes, tmp_path_factory) -> dict:
-    """The long world from the coverage counts to the check stage; amendment 3's run 2 digest is replaced by the
-    world's own freeze digest."""
     folder = tmp_path_factory.mktemp("long") / "out"
     data = make_data(long_frames)
     digests, seconds = {}, {}
@@ -215,7 +193,6 @@ def long_chain(long_frames, quotes, tmp_path_factory) -> dict:
 
 
 def log_calls(out: Path, name: str) -> list[str]:
-    """The criteria calls of one stage in the run log, with repeats merged."""
     calls: list[str] = []
     for line in (out / "run_log.jsonl").read_text().splitlines():
         entry = json.loads(line)
@@ -235,7 +212,6 @@ HALF_SPREAD = {"traded_notional", "traded_notional_by_status", "crsp_binds_share
 
 
 def check_segment(part: dict, name: str) -> None:
-    """Every set on both loader runs and both cost cases, with each report owed (reports_owed)."""
     assert set(part) == SEGMENT_REPORTS and part["segment"]["name"] == name
     assert set(part["sets"]) == SETS
     for run in d.RUNS:
@@ -273,8 +249,6 @@ def test_the_long_world_chain_reaches_check(long_chain) -> None:
 
 
 def test_the_confirm_stage_follows_primary_decision_with_p_b_one(long_chain) -> None:
-    """verify_frozen_screen, composite_test, composite_means at 2x, holm_primary(p_A, 1.0), stop_after_confirm; the
-    same calls on the last_close run (R4). primary_decision itself is never called."""
     out = long_chain["folder"]
     confirm = stage(out, "confirm")
     assert log_calls(out, "confirm")[:6] == ["verify_frozen_screen", "composite_test", "composite_means",
@@ -319,7 +293,6 @@ def test_the_check_stage_joins_both_segments_without_a_gap_month(long_chain) -> 
         before = confirm["test_a"]["decision" if run == "primary" else "last_close"]
         assert check["test_a"][key] == crit.decide_a(before["holm"]["A"], before["confirm_means"],
                                                     before["cost_2x_means"], check["means"][d.COMPOSITE][run]["primary"])
-    # The confirm stopped below the floor, and the check still ran (R9).
     assert check["test_a"]["confirm_stop"] == confirm["test_a"]["decision"]["stop"] == "confirm_below_floor"
     rule = check["s2_history_rule"]
     assert rule["seal_quarters_by_year"] == {"2020": 3}
@@ -343,9 +316,6 @@ def test_the_half_spread_report_shows_each_quote_status_and_the_cost_above_the_s
 
 
 def test_the_public_report_reads_the_stage_files_of_the_long_world_chain(long_chain, quotes, monkeypatch) -> None:
-    """The public confirm report (cards m55-conrep and m55-report4) on this driver's own stage files: three aggregate
-    files with no PERMNO. The world's freeze stands in for the run 2 freeze, and its code for the code of main
-    e5ac840. The held amendment 4 event of the confirm segment is one position, so its weight sum is withheld."""
     monkeypatch.setattr(d, "run2_digest", lambda trial: long_chain["frozen"])
     monkeypatch.setitem(rep3.RUN_4, "code_sha256", d.code_digest(d.REPO))
     doc, attempts = rep3.build(long_chain["folder"], tracked=TRACKED, tracked_quotes=quotes.manifest)
@@ -367,27 +337,25 @@ def test_the_public_report_reads_the_stage_files_of_the_long_world_chain(long_ch
             assert f"exit_gap.{name}.{n}.{rep3.EXIT_GAP_WEIGHT}" in doc["missing"]
 
 
-# Amendment 4: an index exit on a row without a close ------------------------------------------
-
 # Small frames: 14 month-end rows, the segment from the anchor row 1 to the end row 10. Each column: its rows with a
 # close, its eligible rows, its D6 event row (or None), and its amendment 4 event row (or None).
 EXIT_CASES = {
     "full": (range(14), range(14), None, None),
-    "exit": (range(5), range(5), None, 5),                       # the rule: close and eligible on W, neither on W + 1
-    "exit_with_close": (range(14), range(5), None, None),        # a close on W + 1
-    "gap_member": (range(5), range(14), None, None),             # still eligible on W + 1
-    "left_before": (range(5), range(3), None, None),             # not eligible on W
-    "d6_at_exit": (range(5), range(5), 5, None),                 # a D6 event known on W + 1
-    "d6_later": ([0, 1, 2, 3, 6, 7], range(4), 8, 4),            # a D6 event known after W + 1 leaves the table
-    "end_row": (range(10), range(10), None, 10),                 # W + 1 is the end row
-    "after_anchor": (range(2), range(2), None, 2),               # W is the anchor row
-    "at_anchor": (range(1), range(1), None, None),               # W + 1 is the anchor row
-    "after_end": (range(11), range(11), None, None),             # W + 1 is after the end row
-    "twice": ([0, 1, 2, 5, 6, 7], [0, 1, 2, 5, 6, 7], None, 3),  # only the first exit row counts
-    "stale": (range(3), range(5), None, None),                   # no close on W: rows without a close before the exit
-    "gap_back": ([0, 1, 2, 3, *range(6, 14)], range(14), None, None),   # a gap without an exit, back at row 6
+    "exit": (range(5), range(5), None, 5),
+    "exit_with_close": (range(14), range(5), None, None),
+    "gap_member": (range(5), range(14), None, None),
+    "left_before": (range(5), range(3), None, None),
+    "d6_at_exit": (range(5), range(5), 5, None),
+    "d6_later": ([0, 1, 2, 3, 6, 7], range(4), 8, 4),
+    "end_row": (range(10), range(10), None, 10),
+    "after_anchor": (range(2), range(2), None, 2),
+    "at_anchor": (range(1), range(1), None, None),
+    "after_end": (range(11), range(11), None, None),
+    "twice": ([0, 1, 2, 5, 6, 7], [0, 1, 2, 5, 6, 7], None, 3),
+    "stale": (range(3), range(5), None, None),
+    "gap_back": ([0, 1, 2, 3, *range(6, 14)], range(14), None, None),
 }
-EXIT_BREAKS = {"d6_later": 6, "twice": 5, "gap_back": 6}         # the path_break row where a close comes back
+EXIT_BREAKS = {"d6_later": 6, "twice": 5, "gap_back": 6}
 
 
 def exit_frames() -> tuple[dict, dict]:
@@ -409,17 +377,12 @@ def exit_frames() -> tuple[dict, dict]:
 
 
 def up_to(events: pd.DataFrame, t: pd.Timestamp) -> pd.DataFrame:
-    """The events known on or before row ``t``, in a fixed order."""
     known = events[events["known_at"] <= t]
     return known.sort_values(["permanent_id", "known_at"]).reset_index(drop=True)
 
 
 @pytest.mark.parametrize("run, value", [("primary", math.nan), ("last_close", 0.0)])
 def test_an_index_exit_without_a_close_gets_an_event_on_its_row(run, value) -> None:
-    """Each condition of the rule: an event on W + 1 for exit, d6_later, end_row, after_anchor, and the first exit of
-    twice, with cause unknown and the run's own settlement value; no event when W + 1 has a close, the column is
-    still eligible on W + 1, it is not eligible on W, a D6 event is known on W + 1, W + 1 is not inside the segment,
-    or W has no close. The D6 event of d6_later leaves the event table, and each column has one event at most."""
     frames, segment = exit_frames()
     rows = frames["prices"].index
     out = d.exit_gap_frames(frames, segment, run)
@@ -441,8 +404,6 @@ def test_an_index_exit_without_a_close_gets_an_event_on_its_row(run, value) -> N
 
 @pytest.mark.parametrize("kind", ["closes_come_back", "closes_stop", "eligibility_flips", "d6_events_change"])
 def test_rows_after_t_change_no_event_known_by_t(kind) -> None:
-    """R1 inside the segment: for every row t of the segment, two histories equal through t and different after t
-    give the same events with known_at on or before t, before and after the D6 events leave the table."""
     frames, segment = exit_frames()
     rows, names = frames["prices"].index, frames["prices"].columns
     base = d.exit_gap_frames(frames, segment, "primary")
@@ -455,7 +416,6 @@ def test_rows_after_t_change_no_event_known_by_t(kind) -> None:
         elif kind == "eligibility_flips":
             later["eligible"].iloc[t + 1:] = ~later["eligible"].iloc[t + 1:]
         else:
-            # Each D6 event known after t leaves, and each column without a D6 event known by t gets one after t.
             kept = frames["disappearances"][frames["disappearances"]["known_at"] <= rows[t]]
             new = [rows[min(t + 1 + k % 3, len(rows) - 1)] for k in range(len(names))]
             added = pd.DataFrame({"permanent_id": names, "effective_date": new, "known_at": new, "cause": "unknown",
@@ -468,10 +428,6 @@ def test_rows_after_t_change_no_event_known_by_t(kind) -> None:
 
 
 def test_a_settled_exit_blanks_no_month_and_a_gap_without_an_exit_keeps_the_frozen_rules() -> None:
-    """A column settled on W + 1 is not held across its later path break, so it blanks no month (twice, d6_later);
-    without the events it would blank the rows after W up to the break. A gap without an exit that comes back stays
-    a path break with its months (gap_back). A held gap without an exit and with no close back by the end row still
-    refuses path_gap_at_period_end (gap_member), with or without the events."""
     frames, segment = exit_frames()
     rows, names = frames["prices"].index, frames["prices"].columns
     ruled = d.exit_gap_frames(frames, segment, "primary")
@@ -479,7 +435,7 @@ def test_a_settled_exit_blanks_no_month_and_a_gap_without_an_exit_keeps_the_froz
     months = pd.period_range(rows[1].to_period("M"), rows[10].to_period("M"), freq="M")
     weights = pd.DataFrame(0.0, index=rows[[1, 2, 5]], columns=names)      # post-trade holdings at rebalance rows
     weights[["d6_later", "gap_back"]] = 0.1
-    weights.loc[rows[[1, 2]], "twice"] = 0.1                                # sold at row 5, before its second exit
+    weights.loc[rows[[1, 2]], "twice"] = 0.1
     found = d.path_break_positions(ruled, {"cw": weights}, exits, months, segment["end"])
     span = lambda first, last: list(pd.period_range(first, last, freq="M"))   # noqa: E731
     assert [(p["break_row"], p["previous_valid_row"], p["months"]) for p in found] == [
@@ -519,7 +475,7 @@ def test_a_held_index_exit_without_a_close_settles_at_that_row(long_frames, long
         for case in d.CASES:
             r4 = confirm["segment"]["sets"][d.COMPOSITE]["records"][run][case]["r4"]["cw"]
             assert r4["by_cause"]["unknown"] == {"held": 1, "weight_at_last_rebalance_sum": weight, **settled}
-        assert confirm["segment"]["runs"][run]["blank_months"] == ["2011-06", "2011-07"]   # the 900021 break
+        assert confirm["segment"]["runs"][run]["blank_months"] == ["2011-06", "2011-07"]
     data, plan = make_data(long_frames), d.segment_plan(LONG_CAL)["confirm"]
     after_w = LONG_CAL[LONG_CAL.get_loc(pd.Timestamp(EXIT_GAP_W)) + 1]
     for run, value in (("primary", -1.0), ("last_close", 0.0)):
@@ -534,8 +490,6 @@ def test_a_held_index_exit_without_a_close_settles_at_that_row(long_frames, long
 
 def test_without_amendment_4_a_held_gap_to_the_confirm_end_refuses(long_frames, quotes, long_chain, tmp_path,
                                                                    monkeypatch) -> None:
-    """With no amendment 4 event, the engine holds 900026 halt-locked to the confirm end row and refuses (H-5), as
-    the driver did before amendment 4."""
     out = copy_chain(long_chain, tmp_path, "confirm")
     monkeypatch.setattr(d, "run2_digest", lambda trial: long_chain["frozen"])
     monkeypatch.setattr(d, "exit_gap_events", lambda frames, segment, run: frames["disappearances"].iloc[:0])
@@ -546,8 +500,6 @@ def test_without_amendment_4_a_held_gap_to_the_confirm_end_refuses(long_frames, 
 
 
 def test_a_close_after_the_confirm_end_row_changes_no_confirm_frame(long_frames) -> None:
-    """R1 at the segment end: 900026 trades again from the row after the confirm end row; the confirm frames of both
-    loader runs, their events, and the amendment 4 tables do not change."""
     plan = d.segment_plan(LONG_CAL)["confirm"]
     back = {k: v.copy() for k, v in long_frames.items()}
     dsf = back["crsp_dsf_v2"]
@@ -561,10 +513,7 @@ def test_a_close_after_the_confirm_end_row_changes_no_confirm_frame(long_frames)
             pd.testing.assert_frame_equal(before[key], after[key])
 
 
-# Quote files and rows ------------------------------------------------------------------------
-
 def write_quotes(root: Path, table: pd.DataFrame) -> dict:
-    """A quote folder: the rows as ``1993.parquet``, two empty parts with no file, and ``MANIFEST_local.json``."""
     folder = root / d.QUOTE_STEM
     folder.mkdir(parents=True)
     pq.write_table(to_arrow(table).append_column("dlyretx", pa.array([0.0] * len(table))), folder / "1993.parquet")
@@ -700,7 +649,6 @@ def test_the_quote_manifest_digest_enters_every_stage_context(long_frames, tmp_p
 
 
 def bare_repo(folder: Path) -> Path:
-    """A repository copy with the trial file and the pinned files but no tracked quote manifest."""
     trial = d.load_trial()[0]
     for path in [d.TRIAL_FILE, *(p for p, pin in trial["code_pins"].items() if p != "statement" and pin["commit"])]:
         (folder / path).parent.mkdir(parents=True, exist_ok=True)
@@ -727,7 +675,6 @@ def test_every_stage_needs_the_quote_copy_and_the_tracked_quote_manifest(long_fr
     ("no_manifest", "quote_copy_manifest_missing"), ("hash", "hash_mismatch"), ("other", "quote_manifest_mismatch"),
     ("no_tracked", "quote_manifest_missing")])
 def test_a_refusal_of_the_quote_copy_reaches_the_run_log(long_frames, tmp_path, damage, reason) -> None:
-    """main gives run_stage the quote root; each refusal of the copy is a run log line once the folder is valid."""
     root, out, repo = tmp_path / "wrds_quotes_x", tmp_path / "out", d.REPO
     manifest = write_quotes(root, small_quotes())
     tracked = json.loads(json.dumps(manifest))
@@ -747,8 +694,6 @@ def test_a_refusal_of_the_quote_copy_reaches_the_run_log(long_frames, tmp_path, 
     assert not (out / "coverage.json").exists()
 
 
-# Segments --------------------------------------------------------------------------------
-
 def test_the_three_segments_take_their_dates_from_the_calendar() -> None:
     plan = d.segment_plan(LONG_CAL)
     found = {name: (str(s["first"]), str(s["last"]), *(s[k].date().isoformat() for k in (
@@ -766,8 +711,6 @@ def test_the_three_segments_take_their_dates_from_the_calendar() -> None:
         assert caught.value.reason == reason
     assert d.check_period_end(LONG_CAL[LONG_CAL <= pd.Timestamp("2021-10-01")]) == pd.Period("2021-09", "M")
 
-
-# The long chain ------------------------------------------------------------------------------
 
 def test_coverage_to_freeze_give_the_results_of_the_run_2_driver(long_frames, long_chain, tmp_path,
                                                                   monkeypatch) -> None:
@@ -790,7 +733,6 @@ def test_coverage_to_freeze_give_the_results_of_the_run_2_driver(long_frames, lo
 
 
 def copy_chain(long_chain: dict, folder: Path, name: str) -> Path:
-    """A copy of the long-world stage folder without stage ``name`` and the stages after it."""
     out = folder / "out"
     shutil.copytree(long_chain["folder"], out)
     for later in d.STAGES[d.STAGES.index(name):]:
@@ -802,7 +744,6 @@ def copy_chain(long_chain: dict, folder: Path, name: str) -> Path:
 @pytest.mark.parametrize("name", ["confirm", "check"])
 def test_a_confirm_or_check_stage_refuses_another_freeze_digest(long_frames, quotes, long_chain, tmp_path,
                                                                 name) -> None:
-    """Amendment 3 states the run 2 digest; this world's freeze has another digest, so the gate refuses."""
     out = copy_chain(long_chain, tmp_path, name)
     with pytest.raises(RunnerStop) as caught:
         run_one(name, make_data(long_frames), out, quotes)
@@ -815,7 +756,6 @@ def test_a_confirm_or_check_stage_refuses_another_freeze_digest(long_frames, quo
     ("check", "cut_frames", "row_after_check_end"), ("check", "cut_inputs", "row_after_check_end")])
 def test_a_confirm_or_check_stage_refuses_a_row_after_its_segment_end(long_frames, quotes, long_chain, tmp_path,
                                                                       monkeypatch, name, uncut, reason) -> None:
-    """Without the cut of the loader frames or of the signal inputs, a row after the segment end reaches a check."""
     out = copy_chain(long_chain, tmp_path, name)
     monkeypatch.setattr(d, "run2_digest", lambda trial: long_chain["frozen"])
     monkeypatch.setattr(d, uncut, lambda table, last: table)
@@ -825,7 +765,6 @@ def test_a_confirm_or_check_stage_refuses_a_row_after_its_segment_end(long_frame
 
 
 def test_a_confirm_stage_refuses_while_test_b_is_open(long_frames, quotes, long_chain, tmp_path, monkeypatch) -> None:
-    """After the calibration decision chosen, test B would run, which this trial file no longer does."""
     out = copy_chain(long_chain, tmp_path, "confirm")
     rechain(out, set_calibration("chosen"))
     monkeypatch.setattr(d, "run2_digest", lambda trial: long_chain["frozen"])
@@ -851,11 +790,8 @@ def test_a_confirm_stage_opens_no_month_after_an_empty_screen(long_frames, quote
     assert caught.value.reason == "screen_empty_confirm"
 
 
-# Quote values are parsed only after the gates (R9) ----------------------------------------------
-
 @pytest.fixture()
 def parsed(monkeypatch) -> list[str]:
-    """Each parse of a quote value: a ``pq.read_table`` call on a quote file and a ``read_quotes`` call."""
     calls: list[str] = []
     read_table, read_quotes = pq.read_table, d.read_quotes
 
@@ -885,8 +821,6 @@ def test_the_quote_spy_sees_each_parse(quotes, parsed) -> None:
     ("confirm", "digest", "shortlist_digest_mismatch"), ("check", "digest", "shortlist_digest_mismatch")])
 def test_no_quote_value_is_parsed_before_the_gates(long_frames, quotes, long_chain, tmp_path, monkeypatch, parsed,
                                                     via, name, gate, reason) -> None:
-    """A missing or other tracked quote manifest, a missing stage chain, and a freeze digest other than amendment 3's
-    run 2 digest each refuse before any quote value is parsed, through main as through run_stage."""
     data, repo, tracked = make_data(long_frames), d.REPO, quotes.manifest
     out = tmp_path / "out"
     if gate == "no_tracked":
@@ -912,8 +846,6 @@ def test_no_quote_value_is_parsed_before_the_gates(long_frames, quotes, long_cha
 
 @pytest.mark.parametrize("name", ["confirm", "check_pre_seal"])
 def test_values_after_a_segment_end_change_nothing_in_the_segment(long_frames, name, monkeypatch) -> None:
-    """R1 at the segment end: every value after the end row changes, the quotes too; the composite's series, the
-    declarations, and the reports of the segment do not. The Family A panel is checked alone (no engine call)."""
     real = d.signal_sets
     monkeypatch.setattr(d, "signal_sets", lambda *args: {d.COMPOSITE: real(*args)[d.COMPOSITE]})
     plan = d.segment_plan(LONG_CAL)[name]

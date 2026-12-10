@@ -53,23 +53,19 @@ from research.m55_index_tilt import COST_SCALES, COST_SCHEDULE, QUOTE_REASONS, r
 REPORT_JSON = "m55_confirm_v1.json"
 REPORT_MD = "m55_confirm_v1.md"
 ATTEMPTS_JSONL = "m55_confirm_v1_attempts.jsonl"
-SCREEN_ATTEMPTS = "reports/m55_screen_v1_attempts.jsonl"     # the lines of run 1 and run 2 (R9)
+SCREEN_ATTEMPTS = "reports/m55_screen_v1_attempts.jsonl"
 RUNS, CASES, EXITS = d.RUNS, d.CASES, w.EXIT_CLASSES
-DECISION = ("primary", "primary")               # test A reads the primary loader run with the primary cost case
-# The run facts that the stage files do not hold: the code commit of run 4 and the digest of its research/ and src/
-# Python files (m55_driver.code_digest) at that commit.
+DECISION = ("primary", "primary")
 RUN_4 = {"run": 4, "code_commit": "e5ac840e6e04406683dc93879898d272c76aaa32",
          "code_sha256": "af01de3e1b399f8e2a12099e5f525b6c71ff187a9b15c4e1735a1de1c982af0d",
          "trial": "trial family v1 with amendments 1 to 4"}
-# The reference line of run 3 (R9), from the coordinator's record: the confirm stage refused (engine check H-5) and
-# wrote no file, so no report reads its folder. Its detail text stays in its private run log.
 RUN_3 = {"run": 3, "status": "refused", "code_commit": "b1b0517294247e92de6734916fa84937c1351622",
          "stages": {**{s: "written" for s in d.STAGES[:d.STAGES.index("freeze") + 1]}, "confirm": "refused",
                     "check": "not_run"},
          "reason": "unresolved_disappearance",
          "run_log_sha256": "3c7e6553b4fdf5ec0101ce7e9e98bd5e21978a48f54e2b4ada517c76a4b862b8",
          "see": "docs/decision_log.md", "entry": "Trial Family v1 Amendment 4"}
-SETS = (d.COMPOSITE, *d.SECONDARY)              # the composite of the shortlist, S1 to S8 alone, the Family A baseline
+SETS = (d.COMPOSITE, *d.SECONDARY)
 SEGMENTS = {"confirm": ("confirm",), "check": ("check_pre_seal", "check_post_seal")}
 # The largest half-spread of a traded cell is published as a band in bp (lower edge included): an exact value with
 # its book and year can single out one security and day in the CRSP quotes.
@@ -79,29 +75,21 @@ HALF_SPREAD_BANDS = (5.0, 10.0, 20.0, 50.0, 100.0, 200.0)
 IDENTIFIERS = frozenset({"permno", "permanent_id", "gvkey", "ticker", "cusip", "comnam"})
 PRIVATE_KEYS = rep.FORBIDDEN | rep.SINGLE_MAX | IDENTIFIERS | frozenset(
     {"traded_notional", "traded_notional_by_status", "max_half_spread", "cw_weight_by_exit_class"})
-RUN_LEVEL = "run_level"                         # the only key under which a weight sum may appear
-EXIT_GAP_WEIGHT = "held_cw_weight_sum"          # the CW-PIT weight sum of the held amendment 4 events
+RUN_LEVEL = "run_level"
+EXIT_GAP_WEIGHT = "held_cw_weight_sum"
 WEIGHTS = rep.GROUP_WEIGHTS | {EXIT_GAP_WEIGHT}
 BY_YEAR = ("turnover_by_year", "cost_drag_by_year")
-# Words that would call the result a confirmation or claim a profit. The run label of the trial file is quoted word
-# for word, so it is removed from a text before the check.
 CLAIM = re.compile(r"confirmation|confirmed|confirms|profitab|profit\b|outperform|\bbeats?\b", re.IGNORECASE)
 NO_CLAIM = ("no profitability claim",)
 
 
-# Checks -----------------------------------------------------------------------------------
-
 def data_digest(trial: Mapping[str, Any], tracked: Mapping[str, Any], tracked_quotes: Mapping[str, Any]) -> str:
-    """The ``data_files_sha256`` of a stage context made from the data of both tracked manifests (as in
-    ``m55_driver.run_stage``)."""
     wrds = d.check_data(w.WrdsData({}, tracked), tracked, trial)
     quotes = d.check_quotes(w.WrdsData({}, tracked_quotes), tracked_quotes, trial)
     return d.sha256_bytes(json.dumps({"wrds": wrds, "quotes": quotes}, sort_keys=True).encode())
 
 
 def check_context(ctx: Mapping[str, Any], trial: Mapping[str, Any], data_sha: str, repo: Path) -> None:
-    """The one context of run 4: the merged trial file, the tracked data, the trial's code pins, and the code of
-    ``RUN_4["code_commit"]``."""
     if ctx["trial_sha256"] != d.TRIAL_SHA256:
         raise refuse("trial_mismatch", "run 4 was not made from the merged trial file with amendments 1 to 4")
     if ctx["data_files_sha256"] != data_sha:
@@ -113,7 +101,6 @@ def check_context(ctx: Mapping[str, Any], trial: Mapping[str, Any], data_sha: st
 
 
 def check_test_b(payloads: Mapping[str, dict], digests: Mapping[str, str]) -> dict[str, Any]:
-    """Test B in each stage after the calibration equals ``record_test_b`` and is stopped (amendment 2)."""
     test_b = d.record_test_b(payloads["calibration"]["result"], digests["calibration"])
     if any(payloads[s]["result"].get("test_b") != test_b for s in d.STAGES[d.STAGES.index("look"):]):
         raise refuse("test_b_mismatch", "a later stage does not record test B as the calibration gives it")
@@ -123,8 +110,6 @@ def check_test_b(payloads: Mapping[str, dict], digests: Mapping[str, str]) -> di
 
 
 def check_digest(payloads: Mapping[str, dict], frozen: Mapping[str, Any], trial: Mapping[str, Any]) -> str:
-    """The freeze digest, and the digest and shortlist of the confirm and check files, equal the run 2 freeze that
-    amendment 3 states."""
     run_2 = d.run2_digest(trial)
     if frozen["digest_sha256"] != run_2 or any(
             payloads[s]["result"]["digest_sha256"] != run_2 or payloads[s]["result"].get("shortlist",
@@ -135,8 +120,6 @@ def check_digest(payloads: Mapping[str, dict], frozen: Mapping[str, Any], trial:
 
 
 def attempts_of(folder: Path, digests: Mapping[str, str]) -> list[dict[str, Any]]:
-    """One line per attempt of a stage in the run log: written (with the stage digest), refused, or error (with the
-    reason). The detail text stays in the private run log. Each stage file is written once, with its digest."""
     path = folder / "run_log.jsonl"
     if not path.is_file():
         raise refuse("run_log_missing", "run_log.jsonl")
@@ -159,7 +142,6 @@ def attempts_of(folder: Path, digests: Mapping[str, str]) -> list[dict[str, Any]
 
 
 def earlier_runs(repo: Path) -> list[dict[str, Any]]:
-    """The reference lines of run 1 and run 2 (R9): the screen report's attempts file and its SHA-256."""
     raw = (repo / SCREEN_ATTEMPTS).read_bytes()
     found = [json.loads(line) for line in raw.decode().splitlines()]
     if [r["run"] for r in found] != [1, 2]:
@@ -168,17 +150,11 @@ def earlier_runs(repo: Path) -> list[dict[str, Any]]:
             for r in found]
 
 
-# Aggregates -------------------------------------------------------------------------------
-
 def counts_only(r4: Mapping[str, Any]) -> dict[str, Any]:
-    """An R4 record with counts by cause and settlement only (a signal-set group nests in the CW-PIT group)."""
     return rep.aggregate(r4, rep.DROP | rep.GROUP_WEIGHTS)
 
 
 def path_break_runs(runs: Mapping[str, Mapping[str, Any]]) -> tuple[dict[str, Any], bool]:
-    """The path-break aggregates of the CW-PIT book of each loader run, with the CW weight sum when the public
-    weight rule allows it. A position is known by its break row, previous valid row, and later exit class, so two
-    loader runs hold the same positions or differ by the size of the difference of the two sets."""
     held = {run: Counter((p["break_row"], p["previous_valid_row"], p["exit_class"]) for p in runs[run]["positions"])
             for run in RUNS}
     apart = [sum(((held[a] - held[b]) + (held[b] - held[a])).values()) for a, b in itertools.combinations(RUNS, 2)]
@@ -188,14 +164,6 @@ def path_break_runs(runs: Mapping[str, Mapping[str, Any]]) -> tuple[dict[str, An
 
 
 def exit_gap_runs(part: Mapping[str, Any], r4: Mapping[str, Any], level: str) -> tuple[dict[str, Any], bool]:
-    """The amendment 4 events of each loader run (``exit_gap_events``): every count, and the CW-PIT weight sum of
-    the held events when the public weight rule allows it.
-
-    The held events are CW-PIT R4 events of cause unknown, so the rule also compares this sum with each R4 weight
-    sum of the segment that the report gives (``level``, from ``look_r4``). In one loader run the held events are
-    part of each R4 group, so a count difference there is a difference of positions. Across loader runs, equal
-    counts fail (``m55_screen_report.weight_rule``).
-    """
     runs = part["runs"]
     if any("exit_gap_events" not in runs[run] for run in RUNS):
         raise refuse("exit_gap_events_missing", f"{part['segment']['name']}: a loader run has no exit_gap_events")
@@ -218,7 +186,6 @@ def exit_gap_runs(part: Mapping[str, Any], r4: Mapping[str, Any], level: str) ->
 
 
 def band(value: float | None) -> str | None:
-    """The band in bp of a half-spread (``HALF_SPREAD_BANDS``, lower edge included)."""
     if value is None:
         return None
     edges = (0.0, *HALF_SPREAD_BANDS)
@@ -229,9 +196,6 @@ def band(value: float | None) -> str | None:
 
 
 def half_spread(years: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
-    """One book's half-spread report by year: the notional share of each quote status, the CRSP-binds and BA
-    shares, the band of the largest half-spread, the spread cost above the schedule, and the invalid traded cells by
-    reason and later exit class (nonzero counts only). The traded notional of the year is not given."""
     out = {}
     for year, v in years.items():
         total = v["traded_notional"]
@@ -247,20 +211,12 @@ def half_spread(years: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
 
 
 def tilt_stats(stats: Mapping[str, Any]) -> dict[str, Any]:
-    """``tilt_stats`` with the per-year turnover and cost drag of the active book only (trial: "active turnover and
-    cost drag per year"); the post-publication split is its own report."""
     out = {k: v for k, v in stats.items() if k not in ("post_publication", *BY_YEAR)}
     out.update({k: {"active": stats[k]["active"]} for k in BY_YEAR})
     return out
 
 
 def segment_doc(part: Mapping[str, Any]) -> dict[str, Any]:
-    """One engine segment: its dates and the reports owed, aggregates only.
-
-    CW-PIT is one book in every signal set (the same members, events, and costs), so the report gives it once, from
-    the composite run, and refuses when a set has another CW-PIT record. The half-spread tables cover every loader
-    run and cost case for the composite TILT and CW-PIT, and the decision cell for the other sets' TILT books.
-    """
     sets = [s for s in SETS if s in part["sets"]]
     items, runs = part["sets"], part["runs"]
     cw = {run: {case: items[d.COMPOSITE]["records"][run][case] for case in CASES} for run in RUNS}
@@ -313,7 +269,6 @@ def segment_doc(part: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def stage_doc(stage: str, result: Mapping[str, Any]) -> dict[str, Any]:
-    """The aggregates of the confirm or the check stage file."""
     out = {"segments": {n: segment_doc(result["segment"] if stage == "confirm" else result["segments"][n])
                         for n in SEGMENTS[stage]},
            "means": rep.aggregate(result["means"]), "fragility": result["fragility"],
@@ -336,7 +291,6 @@ def stage_doc(stage: str, result: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def test_a(confirm: Mapping[str, Any], check: Mapping[str, Any]) -> dict[str, Any]:
-    """Test A: the confirm decision of each loader run, the composite test records, the check means, the label."""
     runs = {"primary": confirm["test_a"]["decision"], "last_close": confirm["test_a"]["last_close"]}
     labels = {"primary": check["test_a"]["label"], "last_close": check["test_a"]["last_close"]}
     return {"decision_cell": {"loader_run": DECISION[0], "cost_case": DECISION[1]},
@@ -349,7 +303,6 @@ def test_a(confirm: Mapping[str, Any], check: Mapping[str, Any]) -> dict[str, An
 
 def build(run_4: Path, repo: Path = d.REPO, tracked: Mapping[str, Any] | None = None,
           tracked_quotes: Mapping[str, Any] | None = None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Check run 4 and return the report document (aggregates only) and the attempt lines."""
     folder = Path(run_4)
     trial, _ = d.load_trial(repo)
     tracked = json.loads((repo / d.TRACKED_MANIFEST).read_text()) if tracked is None else tracked
@@ -406,7 +359,6 @@ def build(run_4: Path, repo: Path = d.REPO, tracked: Mapping[str, Any] | None = 
 
 
 def missing(doc: Mapping[str, Any]) -> dict[str, str]:
-    """The values the stage files hold and the report does not give, each with its reason."""
     levels = {(stage, n): seg["r4"]["weight_level"] for stage, part in doc["stages"].items()
               for n, seg in part["segments"].items()}
     rule = (f"The report does not give it: {rep.WEIGHT_RULE}. The value stays in the private stage files.")
@@ -459,7 +411,6 @@ def missing(doc: Mapping[str, Any]) -> dict[str, str]:
 
 
 def limitations(doc: Mapping[str, Any]) -> list[str]:
-    """The limitations, stated from the document's own numbers."""
     a, head = doc["test_a"], doc["header"]
     primary = a["runs"]["primary"]
     out = []
@@ -508,8 +459,6 @@ def limitations(doc: Mapping[str, Any]) -> list[str]:
     return out
 
 
-# Markdown ---------------------------------------------------------------------------------
-
 pct, num, yes, table = rep.pct, rep.num, rep.yes, rep.table
 
 
@@ -518,8 +467,6 @@ def mean_cells(means: Mapping[str, Any]) -> list[str]:
 
 
 def render(doc: Mapping[str, Any]) -> str:
-    """The Markdown report: test A first, then the secondary family, the Family A baseline, OI-09, the check stage,
-    the provenance, and the reports owed (the composite run in tables; the JSON holds every signal set)."""
     head, a, tb = doc["header"], doc["test_a"], doc["test_b"]
     confirm = doc["stages"]["confirm"]
     out = ["# Milestone 5.5 confirm and check stages of trial family v1", "",
@@ -692,7 +639,6 @@ def provenance_section(doc: Mapping[str, Any]) -> list[str]:
 
 
 def owed_section(doc: Mapping[str, Any]) -> list[str]:
-    """The reports owed by segment: the composite run and CW-PIT in tables; the JSON holds every signal set."""
     out = ["## Reports owed", "",
            "Each item of design note section 5 is in the JSON under `stages.<stage>.segments.<segment>`, for every "
            "signal set, both loader runs, and both cost cases. The tables give the composite run.", ""]
@@ -809,12 +755,10 @@ def segment_tables(seg: Mapping[str, Any]) -> list[str]:
 
 
 def classes(counts: Mapping[str, int]) -> str:
-    """Nonzero counts by later exit class."""
     return ", ".join(f"{c} {n}" for c, n in counts.items() if n) or "none"
 
 
 def half_spread_table(seg: Mapping[str, Any]) -> list[str]:
-    """The half-spread tables of the composite TILT and CW-PIT, primary loader run and cost."""
     out = ["half_spread, primary loader run and primary cost (shares of the year's traded notional; the band of "
            "the largest half-spread of a valid traded cell; the spread cost above the schedule as a share of book "
            "value; invalid traded cells):", ""]
@@ -843,12 +787,7 @@ def me_table(me: Mapping[str, Any], stage: str) -> list[str]:
     return out
 
 
-# Outputs ----------------------------------------------------------------------------------
-
 def check_output(doc: Mapping[str, Any], texts: Mapping[str, str]) -> None:
-    """The output guard: no private key (per-position rows, identifiers, single maxima, per-cell trade weights), a
-    weight sum only under ``RUN_LEVEL``, per-year turnover and cost drag of the active book only, no attempt detail,
-    no private path, and no text that calls the result a confirmation or claims a profit."""
     def walk(value: Any, path: tuple) -> None:
         if isinstance(value, Mapping):
             for k, v in value.items():

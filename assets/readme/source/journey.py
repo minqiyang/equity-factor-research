@@ -1,13 +1,3 @@
-"""Journey: how the program got here, 2026-05-21 to 2026-10-11.
-
-The time axis is linear in days in two pieces. The 116 days from 2026-05-21 to 09-13 are drawn short, with month
-ticks only, behind an axis break; a note says "116 days". The 28 days from 09-14 to 10-11 are drawn large with one
-tick per day ("1 tick = 1 day"). A wall on 10-11 (O-23, PR #309) closes the axis and the data band.
-Sources: facts.md (data over time 1-5, O-22 on 2026-10-05) and git on main: #245 and #246 (EODHD loader and
-the first real-data runner) merged 2026-09-20, so the EODHD band starts that day; EODHD books stayed in use
-after 09-28, so the next band is "+ public factor libraries" (added to EODHD, not in place of it). SEC EDGAR came
-with O-10 on 2026-09-30, so "+ SEC" hangs from its own tick on that day inside the same band segment.
-"""
 from datetime import date
 
 import bm
@@ -15,17 +5,16 @@ from art import MARGIN, SIZE_LABEL, SIZE_NOTE, SW_HAIR, SW_MARK, SW_WALL, Doc
 
 W, H = 1200, 336
 D0, DB, D1 = date(2026, 5, 21), date(2026, 9, 14), date(2026, 10, 11)
-XL0, XL1 = MARGIN + 4, 204      # short piece: 2026-05-21 .. 2026-09-13 (the start dot's edge is at x = 48)
-XR0, XR1 = 228, W - MARGIN - 2  # large piece: 2026-09-14 .. 2026-10-11 (the wall's right edge is at x = 1152)
+XL0, XL1 = MARGIN + 4, 204
+XR0, XR1 = 228, W - MARGIN - 2
 KL = (XL1 - XL0) / (DB - D0).days
 KR = (XR1 - XR0) / (D1 - DB).days
 
-TOP = {1: 40, 2: 120}           # top of each flag (stem top, cap line of the date)
-AX = 200                        # axis
-BAND, BH = 248, 6               # data band top and height
+TOP = {1: 40, 2: 120}
+AX = 200
+BAND, BH = 248, 6
 DOT = 3.5
 
-# date, label, outcome, level, side the text hangs on
 STOPS = [
     (D0, "start", "engine", 1, "r"),
     (date(2026, 9, 16), "demo v0", "synthetic", 2, "r"),
@@ -37,8 +26,7 @@ STOPS = [
     (D1, "O-23", "no reliable edge", 1, "l"),
 ]
 
-# data in use: start day (inclusive), label lines, fill style
-SEC = date(2026, 9, 30)         # O-10: SEC EDGAR added inside the 09-28 segment, labelled on the second line
+SEC = date(2026, 9, 30)
 DATA = [
     (D0, ["synthetic"], "hollow"),
     (date(2026, 9, 20), ["EODHD snapshots"], "faint"),
@@ -56,7 +44,6 @@ def tx(d: date) -> float:
 
 
 def put(doc: Doc, t: str, x: float, y: float, size: float, cls: str, anchor: str = "start"):
-    """Draw text and keep its box (cap line to descender), so a collision check can run at the end."""
     w = bm.width(t, size)
     x0 = x - (w if anchor == "end" else w / 2 if anchor == "middle" else 0)
     boxes.append((x0, y - size * 0.68, x0 + w, y + size * 0.245, t))
@@ -76,7 +63,6 @@ def build():
     boxes.clear()
     d = Doc("journey", W, H)
 
-    # axis: the short piece has month ticks only, the large piece one tick per day
     d.line(XL0, AX, XL1, AX, "mute", SW_HAIR)
     d.line(XR0, AX, XR1, AX, "mute", SW_HAIR)
     day = D0
@@ -91,13 +77,11 @@ def build():
     put(d, "116 days", (XL0 + XL1) / 2, AX - 12, SIZE_NOTE, "mute", "middle")
     put(d, "1 tick = 1 day", XR0 + 8, AX + 28, SIZE_NOTE, "mute")
 
-    # axis break, drawn on the axis and on the band
     xm = (XL1 + XR0) / 2
     for yc in (AX, BAND + BH / 2):
         for xb in (xm - 3, xm + 3):
             d.line(xb - 3, yc + 7, xb + 3, yc - 7, "mute", SW_HAIR)
 
-    # data band, in the same two pieces; it ends at the wall
     wall_l = XR1 - SW_WALL / 2
     ends = [s for s, _, _ in DATA[1:]] + [None]
     for (start, lines, style), end in zip(DATA, ends):
@@ -109,7 +93,7 @@ def build():
                 d.path(f"M{pa + 0.5:.2f} {BAND + 0.5}H{pb - 0.5:.2f}V{BAND + BH - 0.5}H{pa + 0.5:.2f}Z", "faint",
                        SW_HAIR)
             elif style == "ink":
-                d.rect(pa, BAND + 1, pb - pa, BH - 2, "ink")      # same weight as the 6 px fills, not heavier
+                d.rect(pa, BAND + 1, pb - pa, BH - 2, "ink")
             else:
                 d.rect(pa, BAND, pb - pa, BH, style)
         x = tx(start)
@@ -120,7 +104,6 @@ def build():
     d.line(x + 0.5, BAND + BH + 26, x + 0.5, BAND + BH + 40, "faint", SW_HAIR)
     put(d, "+ SEC", x + 8, BAND + BH + 38, SIZE_NOTE, "mute")
 
-    # stops
     for day, lab, out, lvl, side in STOPS:
         x = tx(day)
         top = TOP[lvl]

@@ -1,13 +1,3 @@
-"""Signal-only LEAN-adjacent momentum draft.
-
-This module is deliberately metadata-only. It is not a runnable QuantConnect
-algorithm, does not import the LEAN runtime, does not read credentials, does
-not fetch data, and does not define portfolio or order behavior.
-
-The purpose is to make the 12-1 momentum signal boundary reviewable before any
-future runnable LEAN translation is considered.
-"""
-
 from dataclasses import dataclass
 from typing import Final
 
@@ -19,8 +9,6 @@ SIGNAL_NAME: Final[str] = "momentum_12_1_signal_only_draft"
 
 @dataclass(frozen=True)
 class SignalOnlyMomentumDraftConfig:
-    """Review metadata for a future 12-1 momentum signal translation."""
-
     benchmark_symbol: str = "SPY"
     lookback_months: int = 12
     skip_months: int = 1
@@ -77,8 +65,6 @@ CAVEATS: Final[tuple[str, ...]] = (
 def describe_signal_only_momentum_draft(
     config: SignalOnlyMomentumDraftConfig = SignalOnlyMomentumDraftConfig(),
 ) -> dict[str, object]:
-    """Return review metadata without calculating a signal or running LEAN."""
-
     return {
         "status": SIGNAL_DRAFT_STATUS,
         "is_executable_lean_algorithm": IS_EXECUTABLE_LEAN_ALGORITHM,

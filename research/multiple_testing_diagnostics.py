@@ -1,5 +1,3 @@
-"""Shared run-family summaries for the synthetic and local-data diagnostics."""
-
 from __future__ import annotations
 
 import math
@@ -16,12 +14,6 @@ def summarize_multiple_testing(
     inventory: list[dict[str, Any]], *, family_size: int | None = None,
     family_sizes: Mapping[str, int] | None = None, statistic_key: str = "return_test",
 ) -> dict[str, Any]:
-    """Retain every semantic trial and withhold conflicting repetitions.
-
-    With ``family_sizes``, every record names its ``family``; adjustment runs
-    within each family at its declared size, an undeclared family refuses, and
-    each family's distinct trial count must equal its declared size.
-    """
     if family_sizes is not None and family_size is not None:
         raise ValueError("family_size and family_sizes are mutually exclusive")
     compared = ("status", "specification", "sharpe", statistic_key)
@@ -126,7 +118,6 @@ def _adjust_family(rows: list[dict[str, Any]], size: int, statistic_key: str) ->
 
 
 def render_multiple_testing(summary: dict[str, Any]) -> str:
-    """Render all trials with conditional inference and explicit unfavorable signs."""
     def number(value: float | None) -> str:
         return "undefined" if value is None else f"{value:.5g}"
 

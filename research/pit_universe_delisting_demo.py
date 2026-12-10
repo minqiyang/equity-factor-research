@@ -1,5 +1,3 @@
-"""Synthetic PIT membership and immediate terminal-cash walking skeleton."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,7 +19,6 @@ COMMAND = "python -m research.pit_universe_delisting_demo"
 
 
 def synthetic_inputs() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Return a predeclared synthetic roster with separate permanent identities."""
     dates = pd.bdate_range("2024-01-01", periods=12, name="date")
     prices = pd.DataFrame({
         "SEC_OLD": [10.0]*5+[np.nan]*7,
@@ -48,7 +45,6 @@ def synthetic_inputs() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.Dat
 def run_pit_universe_delisting_demo(
     *, report_path: Path = DEFAULT_REPORT_PATH, write_outputs: bool = True,
 ) -> dict[str, Any]:
-    """Retain four valid comparisons and two explicit missing-evidence refusals."""
     report_path = Path(report_path)
     log_path = report_path.with_suffix(".json")
     attempt_path = report_path.with_name(report_path.stem + "_attempts.jsonl")

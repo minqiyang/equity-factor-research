@@ -1,4 +1,3 @@
-"""Synthetic regression oracles for audit M01--M11 and Appendices A/B."""
 import json
 
 import numpy as np
@@ -67,7 +66,6 @@ def test_m03_netted_exposure_full_and_partial_reversal(penalty, partial):
 @pytest.mark.parametrize('liquidate', [False, True])
 def test_m04_held_price_disappearance_refuses(bad, frequency, liquidate):
     prices, signals = panels(n=8, assets=2)
-    # Both schedules execute at row 1; row 2 intervenes between 2B rebalances.
     prices = prices.astype(object)
     prices.iloc[2, 0] = bad
     if liquidate:
@@ -242,7 +240,6 @@ def test_m11_missing_and_selected_parent_evidence():
     assert output.isna().all().all()
     result = run_book('ls', prices, output, rebalance_frequency='D')
     assert result.net_holdings.eq(0.).all().all()
-    # Missing unselected evidence has no effect on a binary selection.
     expected = low.sub(low.mean(axis=1), axis=0).div(low.std(axis=1), axis=0)
     pd.testing.assert_frame_equal(regime_switching_factor_composite(low, absent, indicator), expected)
     high_only = regime_switching_factor_composite(absent, low, indicator + 1.)
@@ -286,7 +283,6 @@ def test_m09_counts_variance_deduplication_and_override():
 
 
 def test_m01_integrated_future_labels_and_prices_prefix_invariance(tmp_path, monkeypatch):
-    # A compact synthetic search retains every composite/descendant and both books.
     manifest = json.loads(m.DEFAULT_MANIFEST_PATH.read_text())
     manifest['generation']['periods'] = 420
     manifest_path = tmp_path / 'cohort.json'
@@ -321,6 +317,5 @@ def test_m01_integrated_future_labels_and_prices_prefix_invariance(tmp_path, mon
     assert regime['long_short_backtest'].net_holdings.iloc[:250].abs().sum().sum() > 0.
     assert baseline['trial_family']['attempt_count'] == 2 * len(baseline['factors']) + 32
     assert baseline['trial_family']['distinct_trial_count'] == 2 * len(baseline['factors']) + 24
-    # Prove the perturbations changed later evidence and sample identity.
     assert not baseline['factors'][m.ALPHA_016]['daily_ic'].equals(labels_changed['factors'][m.ALPHA_016]['daily_ic'])
     assert baseline['trial_inventory'][0]['trial_id'] != prices_changed['trial_inventory'][0]['trial_id']

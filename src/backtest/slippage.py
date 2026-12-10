@@ -1,11 +1,3 @@
-"""Synthetic-only slippage diagnostics.
-
-The helpers in this module calculate auditable volume-aware slippage
-diagnostics from already-validated synthetic or local panels. They do not run a
-backtest, place orders, connect to a broker, fetch data, or make profitability
-claims.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,12 +10,6 @@ from features.operators import validate_panel_data
 
 @dataclass(frozen=True)
 class VolumeAwareSlippageDiagnostics:
-    """Candidate volume-aware slippage diagnostics and audit metadata.
-
-    The result is an input-review artifact only. It is not a filled-order
-    model, not a market-impact model, and not a backtest result.
-    """
-
     name: str
     trade_weights: pd.DataFrame
     lagged_rolling_dollar_volume: pd.DataFrame
@@ -53,19 +39,6 @@ def calculate_volume_aware_slippage_diagnostics(
     max_participation: float = 1.0,
     name: str = "volume_aware_slippage_diagnostics",
 ) -> VolumeAwareSlippageDiagnostics:
-    """Calculate diagnostics from absolute changes between target weights.
-
-    Rolling dollar volume is calculated from ``price * volume`` using full
-    trailing windows, then lagged by ``volume_lag`` rows before it is used for a
-    rebalance-date trade. Missing, zero, or zero-volume-window liquidity raises
-    by default when a non-zero trade weight needs that liquidity. Participation
-    above ``max_participation`` also raises by default.
-
-    This compatibility path derives trades from consecutive target rows. Use
-    :func:`calculate_volume_aware_slippage_from_trade_weights` when a portfolio
-    path can provide drift-aware per-asset trade weights directly.
-    """
-
     _validate_slippage_parameters(
         window=window,
         portfolio_notional=portfolio_notional,
@@ -160,8 +133,6 @@ def _calculate_volume_aware_slippage_from_validated_trade_weights(
     name: str,
     trade_weight_source: str,
 ) -> VolumeAwareSlippageDiagnostics:
-    """Calculate candidate impacts from already-validated aligned panels."""
-
     traded = trade_weights > 0.0
 
     rolling_dollar_volume = (price_panel * volume_panel).rolling(

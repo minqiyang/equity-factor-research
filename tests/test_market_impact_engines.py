@@ -1,5 +1,3 @@
-"""Both-engine accounting, participation, timing, and terminal integration."""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -431,7 +429,6 @@ def test_impact_timing_ledger_describes_target_attempts_and_separate_retries():
 def test_public_long_only_all_assets_cash_reconciliation(
     terminal_row_only, asset_count
 ):
-    """M45-R1: a fully invested all-buy book funds its fees exactly once."""
     dates = pd.bdate_range("2024-01-01", periods=6)
     columns = ["A", "B"][:asset_count]
     prices = pd.DataFrame(10.0, index=dates, columns=columns)

@@ -1,10 +1,3 @@
-"""Causal, synthetic-diagnostic style return and active-risk attribution.
-
-Input rows declare availability at observed closes. A Market intercept and five
-standardized styles explain realized returns. Specific return is a residual;
-economic alpha and empirical risk calibration require separate evidence.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -19,8 +12,6 @@ FACTORS = ("Market", *STYLE_FACTORS)
 
 
 class RiskAttributionError(ValueError):
-    """A stable reason identifies the refused input or calculation."""
-
     def __init__(self, reason: str, message: str) -> None:
         self.reason = reason
         super().__init__(f"{reason}: {message}")
@@ -69,8 +60,6 @@ def _positive_int(value: int, minimum: int, name: str) -> None:
 
 @dataclass(frozen=True)
 class StyleFactorExposures:
-    """Five standardized exposure panels, indexed by their availability close."""
-
     panels: dict[str, pd.DataFrame]
 
     @classmethod
@@ -174,12 +163,6 @@ def decompose_active_risk(
     benchmark_weights: pd.Series, factor_covariance: pd.DataFrame,
     specific_variances: pd.Series, *, periods_per_year: int = 252,
 ) -> ActiveRiskDecomposition:
-    """Euler variance contributions under a diagonal specific-covariance model.
-
-    Aggregate variance roundoff within 1e-14 is clamped to zero after validation.
-    Signed Euler terms retain their original values and reconcile to the
-    nonnegative summaries within that correction plus floating-point sum roundoff.
-    """
     _positive_int(periods_per_year, 1, "periods_per_year")
     _frame(exposures, "exposures")
     _frame(factor_covariance, "factor_covariance")
@@ -380,7 +363,6 @@ def attribute_backtest(
     trading_costs: pd.Series, periods_per_year: int,
     terminal_events: pd.DataFrame | None, missing_price_policy: str = "raise",
 ) -> PortfolioRiskAttribution | None:
-    """Attach diagnostics to complete static panels using actual prior holdings."""
     if model is None:
         return None
     _require(terminal_events is None and missing_price_policy == "raise",

@@ -1,12 +1,3 @@
-"""M4.8 Stage A: discovery segments and segment-local validation (plan 2.5, 2.7).
-
-T-SEG-1..3, T-SEG-8, T-SEG-9 (segment rows), T-UNI-SEG-1..8, T-ID-SEAL-1..3,
-T-ID-BND-1..3 (curated identity boundary, M-5a(c)), T-VOL-SEAL-1..4, T-SEAL-BR-1. Every snapshot is retrieved through the real
-retrieval path and built by the real universe build. Floating-point panel
-values compare at 1e-12 relative, and statuses, refusals, ranks, and holdings
-compare exactly (Seat 1 R3-A03, Seat 2 R3-A1).
-"""
-
 from __future__ import annotations
 
 import json
@@ -81,7 +72,6 @@ def assert_frames_close(left, right):
 
 
 def split_series(splits: dict[int, float]):
-    """``(raw_close_divisor(t), later_product(t))`` from ``{row: ratio}``: splits at or before and after ``t``."""
     before = np.ones(N_ROWS)
     after = np.ones(N_ROWS)
     for row, ratio in splits.items():
@@ -91,7 +81,6 @@ def split_series(splits: dict[int, float]):
 
 
 def served_asset(splits: dict[int, float], base, raw_volume, rows=ALL_ROWS, adjusted_scale=1.0):
-    """Vendor rows for a security with raw closes, split-adjusted volume, and adjusted closes on the last basis."""
     before, after = split_series(splits)
     close = {r: base(r) / before[r] for r in rows}
     adjusted = {r: close[r] / after[r] * (adjusted_scale if r < HS_ROW else 1.0) for r in rows}
@@ -99,9 +88,6 @@ def served_asset(splits: dict[int, float], base, raw_volume, rows=ALL_ROWS, adju
     eod = bars2(rows, close=lambda r: close[r], adjusted=lambda r: adjusted[r], volume=lambda r: served[r])
     ratios = [split_row(r, f"{ratio}/1" if ratio >= 1 else f"1/{round(1 / ratio)}") for r, ratio in sorted(splits.items())]
     return eod, ratios
-
-
-# ---------------------------------------------------------------- T-SEG
 
 
 def test_t_seg_1_discovery_segments_return_the_documented_rows():
@@ -146,7 +132,6 @@ def test_t_seg_9_one_anchor_row_precedes_each_first_reset():
 
 
 def test_t_seg_8_no_check_pairs_a_pre_side_bar_with_a_post_side_bar(tmp_path, monkeypatch):
-    # The adjusted-to-close ratio differs between the sides; a pair across the seal would fail the in-span check.
     across = bars2(ALL_ROWS, close=lambda r: 100.0 if r < HE_ROW else 500.0, adjusted=lambda r: 50.0 if r < HE_ROW else 500.0)
     gap_pre = [r for r in ALL_ROWS if not 200 <= r < 205]
     jump_pre = bars2(gap_pre, close=lambda r: 100.0 if r < 200 else 900.0)
@@ -158,16 +143,11 @@ def test_t_seg_8_no_check_pairs_a_pre_side_bar_with_a_post_side_bar(tmp_path, mo
     assert checks["discovery_pre"]["pairs"] == HS_ROW - 1 and checks["discovery_post"]["pairs"] == N_ROWS - HE_ROW - 1
     pre, post = panel(snap, "discovery_pre", "AAA.US#E1"), panel(snap, "discovery_post", "AAA.US#E1")
     assert pre["date"].max() < pd.Timestamp(HOLDOUT_START) and post["date"].min() >= pd.Timestamp(HOLDOUT_END)
-    # E5 still evaluates an in-side gap: the 9x jump across the pre-side gap refuses the code.
     assert [r for r in csv(snap, "identity/interval_results.csv").to_dict(orient="records")
             if r["vendor_code"] == "JMP.US"][0]["resolution"] == "ambiguous_reuse_discontinuity"
 
 
-# ---------------------------------------------------------------- T-UNI-SEG
-
-
 def dividend_payer(rows, dividend_rows, amount=1.0, close=100.0):
-    """Constant close with dividends; adjusted closes carry the prior-close factor of every later dividend."""
     factors = {r: 1.0 - amount / close for r in dividend_rows}
     adjusted = {r: close * math.prod(f for d, f in factors.items() if d > r) for r in rows}
     return bars2(rows, close=close, adjusted=lambda r: adjusted[r]), [dividend_row(d, amount, amount) for d in dividend_rows]
@@ -267,9 +247,6 @@ def test_t_uni_seg_8_a_code_ending_before_the_seal_with_a_seal_dated_distributio
     assert check["refusal"] is None and check["segment_anchor"] is True
 
 
-# ---------------------------------------------------------------- T-ID-SEAL
-
-
 def test_t_id_seal_1_continuous_bar_dates_across_the_seal_keep_one_permanent_id(tmp_path, monkeypatch):
     harness = snapshot_v2(tmp_path, monkeypatch, "I1", [entry("AAA", "2018-01-02")], {"AAA.US": bars2(ALL_ROWS)})
     snap = harness.snapshot_dir
@@ -311,9 +288,6 @@ def test_t_id_seal_3_an_isin_conflict_across_the_seal_still_refuses(tmp_path, mo
     assert intervals.loc[intervals["vendor_code"] == "ISN.US", "resolution"].tolist() == ["ambiguous_reuse_isin_conflict"]
 
 
-# ---------------------------------------------------------------- T-ID-BND
-
-
 BOUNDARY = row_of("2019-02-01")
 
 
@@ -329,7 +303,6 @@ def write_boundaries(snap, rows):
 
 
 def successor_snapshot(tmp_path, monkeypatch, name, entries, rows=None, codes=None):
-    """``SUC.US`` trades on every row; its bars before ``BOUNDARY`` belong to a predecessor (close 50 vs 100)."""
     eod = bars2(ALL_ROWS, close=lambda r: 50.0 + (r % 5) if r < BOUNDARY else 100.0 + (r % 7))
     harness = snapshot_v2(tmp_path, monkeypatch, name, entries, {"SUC.US": eod, **(codes or {})}, build=False)
     if rows is not None:
@@ -353,13 +326,11 @@ def test_t_id_bnd_1_a_curated_boundary_gives_the_successor_its_own_permanent_id(
     manifest = build(snap)
     assert (manifest["curated_identity_split"], manifest["seal_gap_identity_split"]) == (1, 0)
     assert m4_8_membership.IDENTITY_BOUNDARY_RULE in manifest["universe_validation"]
-    # No successor panel row reads a predecessor bar, so every successor feature window starts at the boundary.
     successor, predecessor = panel(snap, "discovery_pre", "SUC.US#E2"), panel(snap, "discovery_pre", "SUC.US#E1")
     assert successor["date"].min() == pd.Timestamp(day2(BOUNDARY)) and (successor["close"] >= 100.0).all()
     assert predecessor["date"].max() == pd.Timestamp(day2(BOUNDARY - 1)) and (predecessor["close"] < 100.0).all()
     assert panel(snap, "discovery_post", "SUC.US#E2") is not None and panel(snap, "discovery_post", "SUC.US#E1") is None
     assert not write_template(snap)["permanent_id"].str.startswith("SUC.US").any()
-    # Without the file one permanent ID carries both securities; the boundary file enters the input digest.
     assert csv(control, "identity/security_master.csv").query("vendor_code == 'SUC.US'")["permanent_id"].tolist() == [
         "SUC.US#E1"]
     assert build(control)["curated_identity_split"] == 0
@@ -380,7 +351,6 @@ def test_t_id_bnd_2_an_interval_across_a_boundary_refuses_and_seal_pieces_still_
     assert suc[["permanent_id", "resolution", "census_cap"]].values.tolist() == [
         ["", "identity_boundary_spanned", "R-CENSUS-3"]]
     hop = intervals[intervals["vendor_code"] == "HOP.US"]
-    # A predecessor piece that ends at its boundary while a member is a disappearance that needs terminal evidence (R4).
     assert hop[["permanent_id", "exit_class"]].values.tolist() == [
         ["HOP.US#E1", "seal_gap_identity_split"], ["HOP.US#E2", "delisting_candidate"],
         ["HOP.US#E3", "index_removal_still_trading"]]
@@ -407,9 +377,6 @@ def test_t_id_bnd_3_an_invalid_boundary_row_refuses_the_build_before_any_write(t
     assert refusal.value.code == "identity_boundary_invalid" and detail in str(refusal.value)
     assert not (snap / "membership/membership_build_manifest.json").exists()
     assert not (snap / "identity/security_master.csv").exists()
-
-
-# ---------------------------------------------------------------- T-VOL-SEAL
 
 
 def _raw(i):
@@ -540,9 +507,6 @@ def test_t_vol_seal_4_missing_or_invalid_later_split_evidence_types_missing_volu
         assert calculate_amihud_illiquidity(research["returns"], research["dollar_volume"], 63).isna().all().all()
 
 
-# ---------------------------------------------------------------- T-SEAL-BR-1
-
-
 def test_t_seal_br_1_pre_side_bars_after_the_last_book_row_never_reach_an_output(tmp_path, monkeypatch):
     def variant(label, late_close):
         eod = bars2(ALL_ROWS, close=lambda r: late_close if LAST_BOOK_PRE < r < HS_ROW else 100.0 + (r % 3),
@@ -584,7 +548,6 @@ def test_a_pre_side_dividend_without_unadjusted_value_before_a_seal_split_is_typ
 @pytest.mark.parametrize("ratio, resume", [(2.0, HS_ROW + 1), (0.1, HS_ROW + 1), (2.0, HE_ROW + 5), (3.0, HS_ROW + 1)],
                          ids=["forward_seal_gap", "reverse_seal_gap", "forward_post_resume", "forward_with_seal_split"])
 def test_a_pre_side_split_after_the_anchor_bar_keeps_dollar_volume_on_the_raw_basis(tmp_path, monkeypatch, ratio, resume):
-    # M48A-A1-M01 / A2-ADV-1: bars stop at HS_ROW - 11, a split row sits at HS_ROW - 5, and bars resume later.
     tau = HS_ROW - 11
     splits = {HS_ROW - 5: ratio}
     if resume == HS_ROW + 1 and ratio == 3.0:

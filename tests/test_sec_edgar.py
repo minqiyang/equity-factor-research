@@ -1,9 +1,3 @@
-"""The SEC EDGAR client (owner decision O-10) on synthetic responses only.
-
-No test opens a network connection: every request goes to an injected fake opener,
-and time is a fake clock.
-"""
-
 from __future__ import annotations
 
 import gzip
@@ -45,8 +39,6 @@ class Response(io.BytesIO):
 
 
 class FakeOpener:
-    """Serves a scripted response per URL: bytes, an HTTP status int, or a list consumed in order."""
-
     def __init__(self, script: dict[str, object], clock: FakeClock | None = None) -> None:
         self.script = script
         self.clock = clock

@@ -1,10 +1,3 @@
-"""Synthetic tests for the public M5.5 screen report (card m55-screen, prod-m55screen-3).
-
-The stage files are made here with ``m55_driver.write_stage``; no test reads real data. Two small runs stand in for
-run 1 (coverage and calibration) and run 2 (all five stages). Each holds per-position rows, so the tests can check
-that the report keeps only their aggregates.
-"""
-
 from __future__ import annotations
 
 import json
@@ -38,7 +31,6 @@ def data_sha() -> str:
 
 
 def results() -> dict:
-    """Stage results with the shape the driver writes: S2 is shortlisted, S5 is a typed undefined record."""
     me_row = {"member_days": 10, **{f"days_{r}": 0 for r in ME_REASONS}, "days_present": 10, "dv_share_present": 1.0}
     signal = {"valid_share_by_year": {"1990": 0.5}, "min_month_valid_share_by_year": {"1990": 0.4},
               "reason_counts_by_year": {"1990": {"split_in_basis_window": 1, "valid": 5}},
@@ -133,7 +125,6 @@ def results() -> dict:
 
 
 def write_run(folder: Path, stages: tuple, ctx: dict, edit=None) -> Path:
-    """Write the stage files of one run as the driver does, with test B and the freeze in the later stages."""
     folder.mkdir(parents=True)
     found, digests = results(), {}
     if edit:
@@ -160,7 +151,6 @@ def runs(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def rewrite(folder: Path, stage: str, edit) -> None:
-    """Edit one stage file and renew its own digest file (the chain after it is not renewed)."""
     payload = json.loads((folder / f"{stage}.json").read_text())
     edit(payload)
     text = json.dumps(payload, sort_keys=True, indent=1) + "\n"
@@ -206,7 +196,7 @@ def test_report_is_aggregate_only_and_the_same_bytes_on_a_second_run(runs, tmp_p
                                      "span_months": {"min": 2, "median": 2, "max": 2}}
     assert "weight_sum" not in pb["screen"]["S2"]["primary"]
     assert doc["reports_owed"]["b2"]["look"]["primary"] == {"rebalances": 1, "excluded": 1}
-    assert doc["reports_owed"]["r4"]["look_weight_level"] == "none"          # one event: below 3 positions
+    assert doc["reports_owed"]["r4"]["look_weight_level"] == "none"
     assert doc["reports_owed"]["check_period_end"]["status"] == "owed_by_confirm_stage"
 
 
@@ -256,8 +246,6 @@ def test_runs_from_another_trial_file_or_data_refuse(tmp_path, capsys) -> None:
 
 
 def nested(found: dict) -> None:
-    """Look R4 groups of 9 events (primary run) and 12 events (last_close run); the S2 groups nest in the look group
-    and hold one failure fewer."""
     def r4(failure: int) -> dict:
         return {"held": 5 + failure, "incoming_weight_sum": 0.05, "incoming_weight_max": 0.01,
                 "by_cause": {"cash_merger": {"held": 5, "weight_at_last_rebalance_sum": 0.02, "ciz_return_in_path": 5},
@@ -280,7 +268,6 @@ def test_nested_groups_one_event_apart_give_no_candidate_weight(tmp_path) -> Non
     groups = [doc["screen"]["candidates"], *(part["screen"] for part in owed.values()
                                               if isinstance(part, dict) and "screen" in part)]
     assert not keys(groups) & rep.GROUP_WEIGHTS and not keys(doc) & rep.SINGLE_MAX
-    # Equal cash_merger counts in the two loader runs cannot show the same events: the look gives totals only.
     assert owed["r4"]["look_weight_level"] == "total"
     look = owed["r4"]["look"]["primary"]["primary"]
     assert look["weight_at_last_rebalance_sum"] == pytest.approx(0.06) and look["incoming_weight_sum"] == 0.05

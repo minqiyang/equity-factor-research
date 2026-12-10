@@ -55,7 +55,6 @@ PREFERRED_ZERO = "preferred_zero_by_absence"
 
 
 def first_reason(reasons: Iterable[str]) -> str | None:
-    """The first entry of the frozen order among ``reasons`` (OPUS-S4BF-R2-A2); ``None`` when none applies."""
     present = set(reasons)
     unknown = present - set(REASON_ORDER)
     if unknown:
@@ -63,23 +62,19 @@ def first_reason(reasons: Iterable[str]) -> str | None:
     return next((r for r in REASON_ORDER if r in present), None)
 
 
-# Parsing ---------------------------------------------------------------------------------
-
 @dataclass(frozen=True)
 class KeyInfo:
-    """One (concept, unit, start, end) key: discovery, amendment-first status, and the first-filed value."""
-
     concept: str
     unit: str
     start: str | None
     end: str
-    discovered: str          # earliest filed date among its 10-K-family facts
-    earliest_accn: str       # lowest accn among the facts filed on that date
-    amendment_first: bool    # every fact filed on that date is an /A filing
+    discovered: str
+    earliest_accn: str
+    amendment_first: bool
     value: float | None      # the earliest 10-K or 10-KT fact's value (lowest accn on a tie); None if amendment-first
     accn: str | None
     filed: str | None
-    value_conflict: bool     # distinct values inside that first-filed tie
+    value_conflict: bool
 
     @property
     def is_flow(self) -> bool:
@@ -111,12 +106,10 @@ def key_info(concept: str, unit: str, start: str | None, end: str, facts: list[M
 
 @dataclass
 class CompanyFacts:
-    """The parsed companyfacts of one CIK: keys of the needed concepts, annual-flow ends by accn, share facts."""
-
     keys: dict[str, list[KeyInfo]]
     annual_ends_by_accn: dict[str, set[str]]
-    dei_shares: dict[str, list[tuple[str, float]]]        # accn -> [(end, value)]
-    cso_shares: dict[str, list[tuple[str, float]]]        # accn -> [(end, value)]
+    dei_shares: dict[str, list[tuple[str, float]]]
+    cso_shares: dict[str, list[tuple[str, float]]]
     discovery_dates: list[str] = field(default_factory=list)
     _memo: dict[int, dict[str, dict[str, Any]]] = field(default_factory=dict, repr=False)
 
@@ -133,9 +126,6 @@ def _share_facts(body: Mapping[str, Any] | None) -> dict[str, list[tuple[str, fl
 
 
 def parse_companyfacts(doc: Mapping[str, Any]) -> CompanyFacts:
-    """Reduce a companyfacts JSON to what the frozen rule reads. Facts outside the 10-K family are dropped
-    here, except the share counts, which are matched by accn."""
-
     gaap = doc.get("facts", {}).get("us-gaap", {})
     keys: dict[str, list[KeyInfo]] = defaultdict(list)
     ends: dict[str, set[str]] = defaultdict(set)
@@ -158,17 +148,13 @@ def parse_companyfacts(doc: Mapping[str, Any]) -> CompanyFacts:
                         cso_shares=_share_facts(gaap.get(CSO)), discovery_dates=sorted(dates))
 
 
-# The procedure ---------------------------------------------------------------------------
-
 def _qualifies(cf: CompanyFacts, info: KeyInfo) -> bool:
-    """Annual flows, and fiscal-year-end instants (end equals an annual flow end first filed in the same accn)."""
     if info.is_flow:
         return annual(info.start, info.end)
     return info.end in cf.annual_ends_by_accn.get(info.earliest_accn, ())
 
 
 def _pick(infos: list[KeyInfo]) -> KeyInfo:
-    """Several keys at one end: the key whose earliest fact was filed first, ties to the lowest accn."""
     return min(infos, key=lambda k: (k.discovered, k.earliest_accn))
 
 
@@ -207,8 +193,6 @@ def _stale(end: str, d: str) -> bool:
 
 
 def _shares(cf: CompanyFacts, accn: str, filed: str, end_star: str) -> tuple[str | None, float | None, str | None]:
-    """(share date s, shares, reason) from the anchor accn (classes_and_signals.shares)."""
-
     primary = cf.dei_shares.get(accn, [])
     if primary:
         kept = [(e, v) for e, v in primary if e <= filed]
@@ -282,35 +266,20 @@ def _gross_profit(cf: CompanyFacts, d: str, end: str) -> tuple[str, float | None
 
 
 def fundamentals(cf: CompanyFacts, d: str) -> dict[str, dict[str, Any]]:
-    """The three signals' filing-side parts at the date ``d`` of row r - 1, before staleness and price.
-
-    Memoized on the filing state: the number of discovery dates before ``d``.
-    """
-
     state = bisect_left(cf.discovery_dates, d)
     if state not in cf._memo:
         cf._memo[state] = {signal: _fundamental(cf, signal, d) for signal in SIGNALS}
     return cf._memo[state]
 
 
-# Price side --------------------------------------------------------------------------------
-
 @dataclass(frozen=True)
 class PricePanel:
-    """A segment's split-only close and cumulative split factor (research panels), as numpy arrays."""
-
     calendar: pd.DatetimeIndex
     columns: pd.Index
     split_close: np.ndarray
     split_factor: np.ndarray
 
     def market_equity(self, column: int, row: int, share_date: str, shares: float) -> float | None:
-        """shares * close(p) * split-only close(r - 1) / split-only close(p); ``None`` without a finite price.
-
-        p is the last row on or before the share date, within the 10 calendar rows ending there, with a
-        finite close. ``row`` is r - 1.
-        """
-
         last = int(self.calendar.searchsorted(pd.Timestamp(share_date), side="right")) - 1
         sc_now = self.split_close[row, column]
         if last < 0 or not np.isfinite(sc_now) or not sc_now > 0:
@@ -325,8 +294,6 @@ class PricePanel:
 
 def signal_value(signal: str, fund: Mapping[str, Any], d: str, prices: PricePanel | None, column: int,
                  row: int) -> tuple[float | None, str | None]:
-    """(value, reason) for one member at signal row ``row`` (= r - 1) dated ``d``."""
-
     reasons = set(fund["reasons"])
     if "end" in fund and _stale(fund["end"], d):
         reasons.add("stale")

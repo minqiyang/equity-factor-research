@@ -1,5 +1,3 @@
-"""M4.7 stage a-0 Family A factor and long-run variance oracles (T-REG-4, T-REG-5)."""
-
 import math
 
 import numpy as np

@@ -75,7 +75,7 @@ ATTEMPTS_JSONL = "reports/m5_factor_baseline_attempts.jsonl"
 LOOKBACK_MONTHS = 36
 MIN_OBSERVATIONS = 24
 SIGNAL_LAG_MONTHS = 2  # return month t uses a signal from month t-2, executed at the month t-1 close
-FIRST_LOOKBACK_MONTH = LOOKBACK_MONTHS + SIGNAL_LAG_MONTHS - 1  # month t-37 opens the t-37..t-2 window
+FIRST_LOOKBACK_MONTH = LOOKBACK_MONTHS + SIGNAL_LAG_MONTHS - 1
 BAD_DATA = (MISSING_BLANK, MISSING_CODE)
 REALIZED_MONTHS = 12
 WORST_WINDOW_MONTHS = 12
@@ -100,8 +100,6 @@ FRENCH_7_FILES = {
 STEP3_SOURCES = ("french_ff3_daily", "jkp_accounting_characteristics_list")
 
 
-# Trial-file integrity -------------------------------------------------------
-
 def verify_trial_file(repo_root: Path, relative: str) -> tuple[bytes, str]:
     """Return the trial-file bytes and SHA-256 if they equal the HEAD version."""
 
@@ -124,8 +122,6 @@ def git_state(repo_root: Path) -> dict[str, Any]:
     return {"commit": git("rev-parse", "HEAD"),
             "tracked_changes": bool(git("status", "--porcelain", "--untracked-files=no"))}
 
-
-# Membership, weights, and costs --------------------------------------------
 
 @dataclass(frozen=True)
 class Membership:
@@ -218,8 +214,6 @@ def portfolio(weights: pd.DataFrame, returns: pd.DataFrame, cost_bps: float) -> 
     net = gross - cost_bps / 10_000.0 * turnover
     return pd.DataFrame({"gross": gross, "turnover": turnover, "net": net})
 
-
-# Metrics --------------------------------------------------------------------
 
 def period_bounds(trial: dict[str, Any], last_month: pd.Period) -> dict[str, tuple[pd.Period, pd.Period]]:
     window = trial["evaluation_window"]
@@ -347,8 +341,6 @@ def _range(counts: pd.Series) -> dict[str, int]:
     return {"min": int(counts.min()), "median": int(counts.median()), "max": int(counts.max())}
 
 
-# Tests and decision -----------------------------------------------------------
-
 def s2_tests(differences: dict[str, pd.Series | None], family_size: int) -> dict[str, Any]:
     """HAC test of mean(R1 net - R0 net) at 20 bp per universe, BY-adjusted."""
 
@@ -381,8 +373,6 @@ def decide(grid: dict[str, Any] | None, costs: list[int]) -> dict[str, Any]:
     return {"outcome": "R1" if held == len(conditions) else "R0", "conditions": conditions,
             "conditions_held": int(held)}
 
-
-# Data loading ---------------------------------------------------------------
 
 def _cache_path(cache_dir: Path, source: dict[str, Any]) -> Path:
     return cache_dir / f"{source['id']}{Path(urlparse(source['url']).path).suffix}"
@@ -468,8 +458,6 @@ def build_universes(inputs: dict[str, Any]) -> dict[str, dict[str, Any]]:
                      "last": min(panels[s].values.index[-1] for s in FRENCH_7_FILES)},
     }
 
-
-# Run ------------------------------------------------------------------------
 
 def run_universe(panel: MonthlyPanel, first: pd.Period, last: pd.Period, trial: dict[str, Any],
                  market: pd.Series, costs: list[int]) -> dict[str, Any]:
@@ -634,8 +622,6 @@ def run(repo_root: Path, git: dict[str, Any] | None = None) -> dict[str, Any]:
         "universes": universes, "s2_tests": s2, "decision": decision, "post_publication": post,
     }
 
-
-# Report -----------------------------------------------------------------------
 
 def _pct(value: float | None) -> str:
     return "n/a" if value is None else f"{100 * value:.2f}%"

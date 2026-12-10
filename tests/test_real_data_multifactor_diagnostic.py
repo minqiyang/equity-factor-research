@@ -220,7 +220,6 @@ def test_redact_local_path_hides_private_defaults_and_tmp_paths(
 
 def test_build_adjusted_research_panels_keeps_dollar_volume_basis() -> None:
     dates = pd.DatetimeIndex(["2020-08-28", "2020-08-31"], name="date")
-    # 1. Split-only action (4:1 split)
     close_split = pd.DataFrame({"AAA.US": [400.0, 100.0]}, index=dates)
     split_factor = pd.DataFrame({"AAA.US": [4.0, 1.0]}, index=dates)
     adjusted_split = pd.DataFrame({"AAA.US": [100.0, 100.0]}, index=dates)
@@ -236,9 +235,7 @@ def test_build_adjusted_research_panels_keeps_dollar_volume_basis() -> None:
             "split_factor": split_factor,
         }
     )
-    # Research close is split-adjusted close (100.0 on both days)
     pd.testing.assert_frame_equal(panels_split["close"], pd.DataFrame({"AAA.US": [100.0, 100.0]}, index=dates))
-    # Dollar volume is split_close * volume = 400,000 on both days (matches unadjusted close * raw_volume)
     expected_dollar = pd.DataFrame({"AAA.US": [400_000.0, 400_000.0]}, index=dates)
     pd.testing.assert_frame_equal(panels_split["dollar_volume"], expected_dollar)
     raw_vol = panels_split["raw_volume"]
@@ -246,7 +243,6 @@ def test_build_adjusted_research_panels_keeps_dollar_volume_basis() -> None:
     assert pd.isna(panels_split["returns"].iloc[0, 0])
     assert panels_split["returns"].iloc[1, 0] == pytest.approx(0.0)
 
-    # 2. Dividend-only action (10% dividend back-adjustment, no split)
     close_div = pd.DataFrame({"AAA.US": [100.0, 100.0]}, index=dates)
     adjusted_div = pd.DataFrame({"AAA.US": [90.0, 100.0]}, index=dates)
     volume_div = pd.DataFrame({"AAA.US": [1_000.0, 1_000.0]}, index=dates)
@@ -264,10 +260,8 @@ def test_build_adjusted_research_panels_keeps_dollar_volume_basis() -> None:
     expected_dollar_div = pd.DataFrame({"AAA.US": [100_000.0, 100_000.0]}, index=dates)
     pd.testing.assert_frame_equal(panels_div["dollar_volume"], expected_dollar_div)
     pd.testing.assert_frame_equal(panels_div["close"] * panels_div["volume"], expected_dollar_div)
-    # Returns reflect the total return from adjusted_close (100 / 90 - 1 = +11.11%)
     assert panels_div["returns"].iloc[1, 0] == pytest.approx(100.0 / 90.0 - 1.0)
 
-    # 3. Combined 4:1 split + 10% dividend action
     close_comb = pd.DataFrame({"AAA.US": [400.0, 100.0]}, index=dates)
     split_factor_comb = pd.DataFrame({"AAA.US": [4.0, 1.0]}, index=dates)
     adjusted_comb = pd.DataFrame({"AAA.US": [90.0, 100.0]}, index=dates)
@@ -311,7 +305,6 @@ def test_build_adjusted_research_panels_refuses_unverified_split() -> None:
 def test_runner_uses_adjusted_close_for_prices_forward_returns_and_benchmark(tmp_path: Path) -> None:
     dates = pd.bdate_range("2020-01-02", periods=160)
     data_dir = tmp_path / "snapshot"
-    # Write cohort with close != adjusted_close (e.g. 10% dividend discount on adjusted_close)
     for index, symbol in enumerate(("AAA.US", "BBB.US", "CCC.US")):
         _write_symbol_parquet(
             data_dir / "normalized" / f"{symbol}.parquet",
@@ -742,7 +735,6 @@ def test_evaluate_diagnostic_readiness_valid_and_invalid() -> None:
 
     assert evaluate_diagnostic_readiness(panels, benchmark, config) == "diagnostic_ready_with_low_caveats"
 
-    # Typed missingness (NaN in panel)
     nan_panels = dict(panels)
     nan_panels["close"] = pd.DataFrame({"A": [1.0, np.nan, 3.0, 4.0, 5.0]}, index=dates)
     assert (
@@ -750,7 +742,6 @@ def test_evaluate_diagnostic_readiness_valid_and_invalid() -> None:
         == "diagnostic_ready_with_typed_missingness"
     )
 
-    # Missingness in returns at row 2
     nan_ret_panels = dict(panels)
     nan_ret = df.pct_change()
     nan_ret.iloc[2, 0] = np.nan
@@ -760,11 +751,9 @@ def test_evaluate_diagnostic_readiness_valid_and_invalid() -> None:
         == "diagnostic_ready_with_typed_missingness"
     )
 
-    # Misaligned benchmark
     bad_bm = pd.Series([100.0], index=pd.date_range("2024-01-02", periods=1))
     assert evaluate_diagnostic_readiness(panels, bad_bm, config) == "refused_benchmark_misaligned"
 
-    # Non-positive price
     bad_panels = dict(panels)
     bad_panels["close"] = pd.DataFrame({"A": [1.0, 0.0, 3.0, 4.0, 5.0]}, index=dates)
     assert evaluate_diagnostic_readiness(bad_panels, benchmark, config) == "refused_non_positive_close"

@@ -1,11 +1,3 @@
-"""Market regime detection and regime-conditional factor allocation.
-
-This module provides causal, lookahead-free market regime detection functions
-(e.g., volatility regime, trend/momentum regime) and a dynamic regime-switching
-composite builder that dynamically shifts factor allocations between growth/momentum
-and defensive/neutralized factor styles.
-"""
-
 from __future__ import annotations
 
 from numbers import Integral
@@ -18,18 +10,6 @@ def detect_market_volatility_regime(
     window: int = 60,
     min_periods: int = 20,
 ) -> pd.Series:
-    """Detect market volatility regime using trailing rolling standard deviation.
-
-    For each timestamp t, computes the rolling standard deviation of market_returns
-    over the trailing `window` periods (with at least `min_periods` observations).
-    Compares the current rolling volatility to its trailing historical expanding median
-    (calculated strictly using information through t, avoiding lookahead).
-
-    Returns a float indicator where:
-    - 1.0 indicates a HIGH_VOLATILITY regime (current rolling vol > trailing expanding median).
-    - 0.0 indicates a LOW_VOLATILITY regime (current rolling vol <= trailing expanding median).
-    - NaN where insufficient history exists.
-    """
     if not isinstance(market_returns, pd.Series):
         raise TypeError(
             f"market_returns must be a pd.Series, got {type(market_returns)}"
@@ -55,13 +35,6 @@ def detect_market_trend_regime(
     window: int = 60,
     min_periods: int = 20,
 ) -> pd.Series:
-    """Detect market trend/direction regime using trailing cumulative return.
-
-    For each timestamp t, computes cumulative return over the trailing `window`.
-    - 1.0 indicates a BULL regime (cumulative return > 0.0).
-    - 0.0 indicates a BEAR regime (cumulative return <= 0.0).
-    - NaN where insufficient history exists.
-    """
     if not isinstance(market_returns, pd.Series):
         raise TypeError(
             f"market_returns must be a pd.Series, got {type(market_returns)}"

@@ -1,5 +1,3 @@
-"""Static design evidence only: no ledger runtime or external catalog execution."""
-
 from collections import Counter
 import hashlib
 import json
@@ -171,7 +169,6 @@ def test_native_tuples_cover_every_owner_field_without_aliases():
             assert specimen[field] is not None
             if props[field]["kind"] == "literal":
                 assert specimen[field] == props[field]["value"]
-        # Every owner field in the tuple's semantic namespace must be retained.
         if name.endswith("catalog_key"):
             expected = {f for f in props if f in fields or (
                 f.startswith(fields[0].removesuffix("_id"))

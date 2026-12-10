@@ -1,5 +1,3 @@
-"""One-shot builder for committed synthetic validator fixtures."""
-
 from __future__ import annotations
 
 import json

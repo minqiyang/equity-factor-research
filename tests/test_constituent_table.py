@@ -79,13 +79,11 @@ def test_build_membership_mask_exclusive_exit() -> None:
     assert mask.shape == (4, 3)
     assert list(mask.columns) == ["AAPL", "XYZ", "UNKNOWN"]
 
-    # AAPL is open-ended, active on all dates >= 2021-01-04
     assert mask["AAPL"].tolist() == [True, True, True, True]
 
     # XYZ ends on 2021-01-06 (exclusive by default), so active on Jan 4 and 5, False on Jan 6 and 7
     assert mask["XYZ"].tolist() == [True, True, False, False]
 
-    # UNKNOWN is not in table, all False
     assert mask["UNKNOWN"].tolist() == [False, False, False, False]
 
 
@@ -101,7 +99,6 @@ def test_build_membership_mask_inclusive_exit() -> None:
 
     mask = build_membership_mask(table, dates, inclusive_exit=True)
 
-    # XYZ with inclusive_exit is active on Jan 4, Jan 5, and Jan 6
     assert mask["XYZ"].tolist() == [True, True, True, False]
 
 

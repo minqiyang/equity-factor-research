@@ -1,5 +1,3 @@
-"""Causal daily liquidity, symmetric impact costs, and simulated cash-funded trades."""
-
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
@@ -12,8 +10,6 @@ import pandas as pd
 
 
 class MarketImpactValidationError(ValueError):
-    """A typed refusal at the optional market-impact boundary."""
-
     def __init__(self, reason: str, message: str):
         self.reason = reason
         super().__init__(f"{reason}: {message}")
@@ -132,7 +128,6 @@ def prepare_market_liquidity(
     model: SquareRootImpactModel,
     signal_lag_periods: int,
 ) -> MarketLiquidity:
-    """Estimate daily dollar ADV and volatility using only lagged complete windows."""
     _panel_axes(prices, volumes)
     if not isinstance(model, SquareRootImpactModel):
         raise MarketImpactValidationError(
@@ -188,7 +183,6 @@ def resolve_impact_liquidity(
     precomputed_impact: bool = False,
     missing_price_policy: str = "raise",
 ) -> MarketLiquidity | None:
-    """Bind optional engine inputs and keep unused future values outside estimation."""
     if model is None:
         if volumes is not None or price_basis is not None or volume_basis is not None:
             raise MarketImpactValidationError(
@@ -250,7 +244,6 @@ def calculate_market_impact(
     *,
     model: SquareRootImpactModel,
 ) -> pd.DataFrame:
-    """Quote signed dollar requests under one explicit participation policy."""
     if not isinstance(model, SquareRootImpactModel):
         raise MarketImpactValidationError(
             "impact_model_invalid", "a SquareRootImpactModel is required"
@@ -324,7 +317,6 @@ def execute_impact_step(
     transaction_cost_bps: float,
     allow_short: bool = True,
 ) -> MarketImpactExecution:
-    """Execute a frozen target or deferred shares with explicit self-financing cash."""
     _aligned_series(position_values, execution_prices, pending_shares)
     if (
         not _finite_real(cash)
@@ -512,7 +504,6 @@ def execute_impact_step(
 def impact_assumptions(
     model: SquareRootImpactModel | None, *, price_basis, volume_basis
 ):
-    """Describe the optional accounting path without altering legacy assumptions."""
     if model is None:
         return {}
     return {
@@ -549,7 +540,6 @@ def impact_result_fields(
     cancelled,
     slippage_dollars=None,
 ):
-    """Build the six additive audit fields from engine accounting arrays."""
     previous_equity = np.r_[float(equity[0]), np.asarray(equity)[:-1]]
     dollars = (
         np.asarray(slippage_returns) * previous_equity

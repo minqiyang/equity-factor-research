@@ -1,19 +1,3 @@
-"""Holdout seal script and confirmation tooling for M4.7 (plan sections 1.4 and 5.4).
-
-``seal`` derives the prospective seal from the two recorded inputs (the raw
-membership file and ``snapshot.components_retrieved_utc_date``) through
-``data.holdout_partition.write_prospective_seal``, verifies the written record
-against those inputs, and returns ``seal_prospective_sha256``. The script reads
-exactly ``manifest.json`` and ``membership/historical_components_raw.parquet``
-(S5). ``confirmed_seal_bytes`` adds the census confirmation block without
-changing any prospective field, so the three digests stay acyclic (C33).
-
-Run as ``python -m research.m4_7_holdout_seal --snapshot-id <ID> --sealing-actor <role>
---authorization-reference <engineering-log entry> [--rule-version <rule>] [--calendar-source <label>]``.
-``--rule-version`` selects a ``data.holdout_partition.SEAL_RULES`` entry; ``--calendar-source``
-declares, before any calendar retrieval, the series that serves as the trading calendar.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -49,7 +33,6 @@ def seal_snapshot(
     rule_version: str = SEAL_RULE_VERSION,
     calendar_source: str = DEFAULT_CALENDAR_SOURCE,
 ) -> tuple[dict[str, Any], str]:
-    """Write the prospective seal and verify its inputs and bytes; return the record and its SHA-256."""
     now = (clock or (lambda: datetime.now(timezone.utc)))().astimezone(timezone.utc)
     record, prospective = write_prospective_seal(
         Path(snapshot_dir),
@@ -79,7 +62,6 @@ def confirmed_seal_bytes(
     identity_adjusted_min_month_end_count: int | None,
     integrity: dict[str, Any],
 ) -> bytes:
-    """The committed seal record: the prospective fields plus the census confirmation block (plan 5.4 step 6)."""
     if status not in ("confirmed", "caveat"):
         raise ValueError("confirmation status must be confirmed or caveat")
     record = json.loads(prospective_bytes)

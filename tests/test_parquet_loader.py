@@ -576,31 +576,26 @@ def test_duplicate_file_mapping_across_symbols_is_refused(tmp_path: Path) -> Non
 
 
 def test_invalid_ohlc_relationships_are_refused(tmp_path: Path) -> None:
-    # 1. high < low
     f1 = _sample_frame(["2024-01-02"], open_=100.0, high=98.0, low=99.0, close=100.0)
     p1 = _write_parquet(tmp_path / "bad_hl.parquet", f1)
     with pytest.raises(DataIntegrityError, match="high < low"):
         load_eod_parquet(p1)
 
-    # 2. high < open
     f2 = _sample_frame(["2024-01-02"], open_=101.0, high=100.0, low=99.0, close=99.5)
     p2 = _write_parquet(tmp_path / "bad_ho.parquet", f2)
     with pytest.raises(DataIntegrityError, match="high < open"):
         load_eod_parquet(p2)
 
-    # 3. high < close
     f3 = _sample_frame(["2024-01-02"], open_=99.5, high=100.0, low=99.0, close=101.0)
     p3 = _write_parquet(tmp_path / "bad_hc.parquet", f3)
     with pytest.raises(DataIntegrityError, match="high < close"):
         load_eod_parquet(p3)
 
-    # 4. low > open
     f4 = _sample_frame(["2024-01-02"], open_=99.0, high=102.0, low=100.0, close=101.0)
     p4 = _write_parquet(tmp_path / "bad_lo.parquet", f4)
     with pytest.raises(DataIntegrityError, match="low > open"):
         load_eod_parquet(p4)
 
-    # 5. low > close
     f5 = _sample_frame(["2024-01-02"], open_=101.5, high=102.0, low=101.0, close=100.5)
     p5 = _write_parquet(tmp_path / "bad_lc.parquet", f5)
     with pytest.raises(DataIntegrityError, match="low > close"):
@@ -666,18 +661,15 @@ def test_compute_cumulative_split_factor() -> None:
     from src.data.parquet_loader import compute_cumulative_split_factor
 
     dates = pd.DatetimeIndex(["2020-08-28", "2020-08-31", "2020-09-01"], name="date")
-    # 1. Empty splits
     f_empty = compute_cumulative_split_factor(dates, None)
     assert (f_empty == 1.0).all()
 
-    # 2. 4:1 split on 2020-08-31
     splits_1 = pd.DataFrame({"date": ["2020-08-31"], "ratio": [4.0]})
     f_1 = compute_cumulative_split_factor(dates, splits_1)
     assert f_1.iloc[0] == 4.0
     assert f_1.iloc[1] == 1.0
     assert f_1.iloc[2] == 1.0
 
-    # 3. Two splits: 2:1 on 2020-08-31 and 3:1 on 2020-09-01
     splits_2 = pd.DataFrame({"date": ["2020-08-31", "2020-09-01"], "ratio": [2.0, 3.0]})
     f_2 = compute_cumulative_split_factor(dates, splits_2)
     assert f_2.iloc[0] == 6.0

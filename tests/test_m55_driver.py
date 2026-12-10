@@ -1,11 +1,3 @@
-"""Synthetic tests for the Milestone 5.5 driver (card m55-driver).
-
-Every WRDS table is generated here; no test reads the WRDS folder or opens a network connection. The small world
-runs every stage from the coverage counts to the frozen shortlist digest; ``test_m55_confirm`` runs the confirm and
-check stages on a longer world. The real-size world (about 500 members at a time on about 7,900 business days) runs
-only when M55_DRIVER_REAL_SIZE=1 and prints its run time.
-"""
-
 from __future__ import annotations
 
 import json
@@ -34,15 +26,15 @@ from research.m4_7_sp500_pit_rerun import RunnerStop
 pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("m55_driver")]
 
 VINTAGE = "2025-12-31"
-OPEN = pd.Timestamp(VINTAGE)                  # a spell open at the vintage end: exit class current
+OPEN = pd.Timestamp(VINTAGE)
 TRACKED = {"vintage": VINTAGE, "files": {}}
-QUOTES = w.WrdsData({}, {"vintage": VINTAGE, "files": {}})   # no quote table: the stages up to the freeze parse none
-SCREEN_STAGES = d.STAGES[:d.STAGES.index("freeze") + 1]      # coverage to freeze (card m55-driver)
-MU, K, VOL = 0.0005, 0.03, 0.008              # daily drift MU - K x share growth: S7 (sign -1) predicts returns
-MARKET_VOL = 0.012                            # a daily market factor from its own generator (Member.beta)
-BETA_HIGH, BETA_LOW = 1.8, 0.3                # small world: the low-risk book reaches its ratio target (chosen)
-DATA_START_FACT = pd.Timestamp("1960-12-01")  # before the first calendar row: basis_unseen data_start
-IBES_FROM = pd.Timestamp("1990-06-15")        # S1 real start 1991: 24 screen months, a typed undefined record
+QUOTES = w.WrdsData({}, {"vintage": VINTAGE, "files": {}})
+SCREEN_STAGES = d.STAGES[:d.STAGES.index("freeze") + 1]
+MU, K, VOL = 0.0005, 0.03, 0.008
+MARKET_VOL = 0.012
+BETA_HIGH, BETA_LOW = 1.8, 0.3
+DATA_START_FACT = pd.Timestamp("1960-12-01")
+IBES_FROM = pd.Timestamp("1990-06-15")
 PERMNO = re.compile(r"(?<![\d.])9000[0-9]{2}(?![\d])")
 
 
@@ -61,7 +53,6 @@ CAL = sparse_calendar("1961-01-03", "1963-06-28", "1993-02-26")
 
 
 def row(cal: pd.DatetimeIndex, date: str) -> pd.Timestamp:
-    """The first calendar row on or after ``date``."""
     return cal[cal.searchsorted(pd.Timestamp(date))]
 
 
@@ -72,36 +63,35 @@ def month_end(cal: pd.DatetimeIndex, month: str) -> pd.Timestamp:
 @dataclass(frozen=True)
 class Member:
     permno: int
-    g: float                                   # annual growth of the split-adjusted share count
-    listed: pd.Timestamp | None = None         # first daily row (default: the first calendar row)
-    spell: tuple | None = None                 # index spell (default: listed to OPEN)
-    last: pd.Timestamp | None = None           # the dlydelflg = 'Y' row of a delisting
-    delist: tuple | None = None                # (delactiontype, delreasontype, delpaymenttype)
+    g: float
+    listed: pd.Timestamp | None = None
+    spell: tuple | None = None
+    last: pd.Timestamp | None = None
+    delist: tuple | None = None
     y_return: float = math.nan
-    split: pd.Timestamp | None = None          # a 2-for-1 split row
+    split: pd.Timestamp | None = None
     gp: pd.Timestamp | None = None             # a row with a price and no return (CIZ GP): path_break on the next
-    facts_from: pd.Timestamp | None = None     # first share fact (default: the data_start fact)
-    drift: float | None = None                 # daily drift (default MU - K g)
+    facts_from: pd.Timestamp | None = None
+    drift: float | None = None
     vol: float = VOL
-    beta: float = 0.0                          # loading on the market factor
+    beta: float = 0.0
 
 
 def small_members(cal: pd.DatetimeIndex) -> list[Member]:
-    """The small world. Betas alternate (BETA_HIGH for an even PERMNO), so the calibration chooses a g."""
     r = lambda date: row(cal, date)            # noqa: E731
     members = [
         Member(900001, 0.02, split=r("1980-03-01")),
         Member(900002, -0.03), Member(900003, 0.10), Member(900004, 0.00),
-        Member(900005, 0.05, gp=month_end(cal, "1975-06")),                      # break spans 1975-06 and 07
+        Member(900005, 0.05, gp=month_end(cal, "1975-06")),
         Member(900006, 0.08),
-        Member(900007, 0.04, spell=(cal[0], r("1975-03-01"))),                    # left_index, keeps trading
+        Member(900007, 0.04, spell=(cal[0], r("1975-03-01"))),
         Member(900008, -0.01, last=r("1979-08-15"), delist=("MER", "UNAV", "CASH"), y_return=0.25),
-        Member(900009, 0.06, last=month_end(cal, "1983-05"), delist=("GDR", "BKPY", "UNAV")),   # B2 at r
+        Member(900009, 0.06, last=month_end(cal, "1983-05"), delist=("GDR", "BKPY", "UNAV")),
         Member(900010, 0.03, last=r("1986-04-15"), delist=("GLI", "UNAV", "PRCF"), y_return=-1.0),
-        Member(900011, 0.07, last=r("1988-09-15"), delist=("MER", "UNAV", "STK")),              # unknown
-        Member(900012, 0.01, facts_from=r("1966-03-01")),                         # no_share_fact before
+        Member(900011, 0.07, last=r("1988-09-15"), delist=("MER", "UNAV", "STK")),
+        Member(900012, 0.01, facts_from=r("1966-03-01")),
         Member(900013, -0.02, listed=r("1968-02-01"), facts_from=r("1968-02-01"),
-               spell=(r("1970-02-01"), OPEN)),                           # listed in 1968, joins in 1970
+               spell=(r("1970-02-01"), OPEN)),
         Member(900014, 0.09),
         Member(900015, 0.11, spell=(r("1975-03-15"), OPEN)),
         Member(900016, -0.04, spell=(r("1979-09-01"), OPEN)),
@@ -112,7 +102,6 @@ def small_members(cal: pd.DatetimeIndex) -> list[Member]:
 
 
 def share_facts(m: Member, cal: pd.DatetimeIndex, factor: pd.Series) -> pd.DataFrame:
-    """One fact a year (first row of March) with the raw count on its basis row; the first at ``facts_from``."""
     first = m.facts_from if m.facts_from is not None else DATA_START_FACT
     starts = [first] + [row(cal, f"{y}-03-01") for y in range(max(first.year + 1, 1962), cal[-1].year + 1)
                         if pd.Timestamp(f"{y}-03-01") <= factor.index[-1]]
@@ -141,7 +130,7 @@ def member_rows(m: Member, cal: pd.DatetimeIndex, rng: np.random.Generator, mark
                           "dlyprcflg": "TR"})
     table.loc[table.index[1::50], "dlyprcflg"] = "BA"
     table["dlyprevdt"] = table["dlycaldt"].shift(1)
-    table.loc[0, "dlyret"] = np.nan                       # a new security has no first return
+    table.loc[0, "dlyret"] = np.nan
     if m.split is not None:
         table.loc[table["dlycaldt"] == m.split, "dlyfacprc"] = 2.0
     if m.gp is not None:
@@ -214,7 +203,6 @@ def make_data(frames: dict[str, pd.DataFrame]) -> w.WrdsData:
 
 
 def perturb_after(frames: dict[str, pd.DataFrame], after: pd.Timestamp, seed: int = 11) -> dict[str, pd.DataFrame]:
-    """Change every value dated after ``after``; keep the NaN pattern, the Y rows, and the delisting structure."""
     rng = np.random.default_rng(seed)
     out = {k: v.copy() for k, v in frames.items()}
     dsf = out["crsp_dsf_v2"]
@@ -238,7 +226,6 @@ def perturb_after(frames: dict[str, pd.DataFrame], after: pd.Timestamp, seed: in
 
 
 def run_one(name: str, data: w.WrdsData, out: Path, tracked: dict = TRACKED, quotes: w.WrdsData = QUOTES) -> str:
-    """One stage with the in-memory data, an in-memory quote copy, and the synthetic tracked manifests."""
     return d.run_stage(name, data, out, tracked, quotes=quotes, tracked_quotes=TRACKED)
 
 
@@ -252,7 +239,6 @@ def stage(out: Path, name: str) -> dict:
 
 
 def copy_until(chain: dict, folder: Path, name: str) -> Path:
-    """A copy of the small-world stage folder without stage ``name`` and the stages after it."""
     out = folder / "out"
     shutil.copytree(chain["w0"]["folder"], out)
     for later in SCREEN_STAGES[SCREEN_STAGES.index(name):]:
@@ -263,7 +249,6 @@ def copy_until(chain: dict, folder: Path, name: str) -> Path:
 
 
 def rechain(out: Path, edit) -> None:
-    """Apply ``edit(stage, payload)`` to each stage file in order, then renew its digest and the chain after it."""
     digests: dict[str, str] = {}
     for name in d.STAGES:
         path = out / f"{name}.json"
@@ -292,7 +277,6 @@ def frames() -> dict[str, pd.DataFrame]:
 
 @pytest.fixture(scope="module")
 def chain(frames, tmp_path_factory) -> dict:
-    """The small world through every stage, and the same world with every value after 1992-12-31 changed."""
     out = {}
     for name, world in (("w0", frames), ("w2", perturb_after(frames, pd.Timestamp("1992-12-31")))):
         folder = tmp_path_factory.mktemp(name) / "out"
@@ -302,8 +286,6 @@ def chain(frames, tmp_path_factory) -> dict:
     print(f"small-world chain: {out['w0']['seconds']:.1f} s")
     return out
 
-
-# Trial file and context --------------------------------------------------------------------
 
 def test_check_trial_accepts_the_frozen_file_and_refuses_a_changed_rule() -> None:
     trial, _ = d.load_trial()
@@ -333,7 +315,6 @@ def test_check_trial_accepts_the_frozen_file_and_refuses_a_changed_rule() -> Non
 
 
 def test_the_trial_file_must_have_the_frozen_bytes(tmp_path: Path) -> None:
-    """One changed byte refuses, also where ``check_trial`` alone accepts the change (the HAC lag rule)."""
     assert d.load_trial()[1] == d.TRIAL_SHA256
     raw = (d.REPO / d.TRIAL_FILE).read_bytes()
     changed = raw.replace(b"floor(4 (n / 100)^(2/9))", b"floor(5 (n / 100)^(2/9))", 1)
@@ -464,8 +445,6 @@ def test_context_digest_covers_every_module(tmp_path: Path) -> None:
     assert d.code_digest(tmp_path) != before
 
 
-# Gates (R9) -----------------------------------------------------------------------------------
-
 def test_chain_writes_each_stage_with_its_digest_and_chain(chain) -> None:
     out = chain["w0"]["folder"]
     for k, name in enumerate(SCREEN_STAGES):
@@ -523,7 +502,6 @@ def test_a_stage_output_is_never_overwritten_and_needs_a_folder_outside_git(chai
     ("chosen", True), ("ratio_coverage_low", True), ("refused", False), ("ratio_coverage_ambiguous", False),
     ("no_g_reaches_target", False)])
 def test_each_calibration_decision_goes_on_or_stops(decision, goes_on) -> None:
-    """Amendment 2: the coverage stop (``ratio_coverage_low``) stops test B only, so the later stages go on."""
     if goes_on:
         d.check_calibration({"decision": decision})
         return
@@ -546,14 +524,12 @@ def test_look_screen_and_freeze_refuse_after_a_calibration_stop(chain, frames, t
 
 
 def test_the_small_world_calibration_chooses_g_and_the_chain_reaches_the_freeze(chain) -> None:
-    """The chain ran the real calibration (no saved or patched decision): g = 0.5 fails, g = 1.0 meets."""
     out = chain["w0"]["folder"]
     result = stage(out, "calibration")
     assert (result["decision"], result["chosen_g"]) == ("chosen", 1.0)
     assert [g["bracket"] for g in result["grid"][:2]] == ["fails", "meets"]
-    assert (result["ratio_status_counts"]["ratio_window_short"], result["rebalances"]) == (18, 354)   # 900013
+    assert (result["ratio_status_counts"]["ratio_window_short"], result["rebalances"]) == (18, 354)
     assert stage(out, "freeze")["decision"] == "shortlist_frozen"
-    # After chosen, test B is still open in each later stage file.
     for name in ("look", "screen", "freeze"):
         assert stage(out, name)["test_b"] == {"stopped": False, "label": None, "p_b": None,
                                               "calibration_decision": "chosen",
@@ -561,9 +537,6 @@ def test_the_small_world_calibration_chooses_g_and_the_chain_reaches_the_freeze(
 
 
 def test_a_ratio_coverage_low_world_runs_to_the_freeze_and_stops_test_b(tmp_path, monkeypatch) -> None:
-    """With 900013 as a new listing in 1970, 37 of 354 rebalances have no ratio: the coverage stop (amendment 2).
-    The look, the screen, and the freeze run, with no g, no low-risk weight, and no calibration after the
-    calibration stage, and each of them records test B as stopped."""
     members = [replace(m, listed=row(CAL, "1970-02-01"), facts_from=row(CAL, "1970-02-01"), spell=None)
                if m.permno == 900013 else m for m in small_members(CAL)]
     data = make_data(world_frames(members, CAL))
@@ -592,7 +565,7 @@ def test_a_ratio_coverage_low_world_runs_to_the_freeze_and_stops_test_b(tmp_path
     monkeypatch.setattr(tilt, "calibrate_lowrisk", low_risk)
     for name in ("look", "screen", "freeze"):
         run_one(name, data, out)
-    assert Counter(name for name, _ in gs) == {"run_index_tilt": 4, "build_targets": 4}  # the look and S7, 2 runs
+    assert Counter(name for name, _ in gs) == {"run_index_tilt": 4, "build_targets": 4}
     assert all(g is None for _, g in gs)
     stopped = {"stopped": True, "label": "stopped_coverage", "p_b": 1.0, "calibration_decision": "ratio_coverage_low",
                "calibration_sha256": (out / "calibration.sha256").read_text().strip()}
@@ -621,7 +594,6 @@ def test_after_ratio_coverage_low_the_freeze_keeps_its_record_and_digest(chain, 
 
 
 def test_a_refusal_inside_the_calibration_writes_no_file(chain, frames, tmp_path, monkeypatch) -> None:
-    """``calibrate_lowrisk`` raises the refusal of a g below the first g that meets: no file, so the look stops."""
     out = copy_until(chain, tmp_path, "calibration")
 
     def refused(*args, **kwargs):
@@ -637,7 +609,6 @@ def test_a_refusal_inside_the_calibration_writes_no_file(chain, frames, tmp_path
 
 
 def test_the_freeze_parses_no_data_table(chain, tmp_path, monkeypatch) -> None:
-    """The freeze checks the file bytes against the manifest and writes the same file as the chain."""
     out = copy_until(chain, tmp_path, "freeze")
     root = tmp_path / "wrds"
     root.mkdir()
@@ -649,7 +620,6 @@ def test_the_freeze_parses_no_data_table(chain, tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(module, name, parsed)
     run_one("freeze", d.stage_data("freeze", root), out)
     assert (out / "freeze.json").read_bytes() == (chain["w0"]["folder"] / "freeze.json").read_bytes()
-    # The bytes of each listed file are hashed, never read as a table; one changed byte refuses.
     (root / "part.parquet").write_bytes(b"not a table")
     record = {"rows": 1, "sha256": d.sha256_bytes(b"not a table")}
     (root / w.MANIFEST).write_text(json.dumps({"vintage": VINTAGE, "files": {"part.parquet": record}}))
@@ -675,13 +645,10 @@ def test_frozen_shortlist_and_decision(chain) -> None:
 
 
 def test_no_stage_uses_a_value_after_1992(chain) -> None:
-    """Every value dated after 1992-12-31 changes, and every stage file stays byte for byte the same."""
     assert chain["w2"]["digests"] == chain["w0"]["digests"]
 
 
 def test_coverage_and_calibration_compute_no_return(chain, frames, tmp_path, monkeypatch) -> None:
-    """Coverage and calibration run with the book runner, the criteria statistics, and vwretd made to raise, and
-    write the same files; their results hold no return statistic (they run before any book return)."""
     def computed(*args, **kwargs):
         raise AssertionError("a book return or a return statistic was computed")
     for module, names in ((tilt, ("run_book", "run_index_tilt", "book_summary", "monthly_returns", "active_summary")),
@@ -711,8 +678,6 @@ def test_outputs_hold_no_permno_ticker_or_engine_fragility_field(chain) -> None:
         assert "fragile_active_sign" not in text and "fragile_lowrisk_active_sign" not in text
 
 
-# Coverage, calibration, look, and screen reports ------------------------------------------------
-
 def test_coverage_counts_real_starts_and_s7_early_rows(chain) -> None:
     result = stage(chain["w0"]["folder"], "coverage")
     starts = {s: result["signals"][s]["real_start"] for s in sig.SIGNAL_IDS}
@@ -720,7 +685,7 @@ def test_coverage_counts_real_starts_and_s7_early_rows(chain) -> None:
                       "S8": None}
     s7 = result["s7_early"]
     assert s7["1963-01"]["valid"] == 0 and s7["1963-01"]["reasons"] == {"missing_item": s7["1963-01"]["members"]}
-    assert s7["1963-01"]["basis_unseen_at_anchor_12"] == s7["1963-01"]["members"] - 1    # one has no fact yet
+    assert s7["1963-01"]["basis_unseen_at_anchor_12"] == s7["1963-01"]["members"] - 1
     assert s7["1964-12"]["valid_share"] >= 0.8
     basis = result["me_coverage"]["basis_unseen_member_days_to_1992"]["data_start"]
     assert basis["last"] < "1962-08-01" and sum(basis["by_year"].values()) > 0
@@ -738,7 +703,6 @@ def test_calibration_runs_once_on_the_primary_panel_with_its_r6_split(chain, fra
     assert result["end"] == str(month_end(CAL, "1992-11").date())
     assert result["rebalances"] == len(pd.period_range("1963-07", "1992-12", freq="M"))
     assert len(result["grid"]) == len(tilt.LOWRISK_GRID)
-    # The gap members come back by exit class from the same rebalance_members windows (the break of 900005).
     assert result["gap_rebalances"] > 0 and result["max_ratio_gap_cw_share"] > 0
     assert result["r6_by_exit_class"]["gap_members"]["current"] == result["ratio_gap_members"]
 
@@ -755,11 +719,10 @@ def test_look_blank_set_and_declarations(chain) -> None:
         assert position["exit_class"] == "current" and position["weight_at_last_rebalance"]["cw"] > 0
         blanked = part["blanked_level_windows"]
         assert blanked["windows"] == blanked["by_exit_class"]["current"] == len(blanked["each"]) > 0
-        assert blanked["each"][0]["rebalance"] == str(month_end(CAL, "1975-07").date())   # r - 1 after W
+        assert blanked["each"][0]["rebalance"] == str(month_end(CAL, "1975-07").date())
         assert all(e["break_rows"] == [str(row(CAL, "1975-07-01").date())] for e in blanked["each"])
         assert part["primary"]["cw_vs_vwretd"]["blank_months"] == {"1975-06": d.BLANK, "1975-07": d.BLANK}
         assert part["coverage"]["b2"]["rebalances"] == 1
-    # Each criteria output is logged with its declaration, which equals the run set cut to its span.
     entries = [json.loads(x) for x in (out / "run_log.jsonl").read_text().splitlines()]
     calls = [e for e in entries if "call" in e]
     assert {e["call"] for e in calls} == {"check_paired", "screen_record", "undefined_record", "freeze_shortlist"}
@@ -788,7 +751,6 @@ def test_screen_reports_r4_two_calls_counts_and_tilt_stats(chain) -> None:
     assert rerun["by_cause"]["failure"] == {**{k: primary["by_cause"]["failure"][k] for k in (
         "held", "weight_at_last_rebalance_sum")}, "settled_at_last_close": 2}
     assert set(s7["fragility"]["primary"]) == {"tilt_vs_cw", "tilt_vs_vwretd", "cw_vs_vwretd"}
-    # Each fragility value is the mean in the record of its own run (the two runs differ in every case).
     for case in d.CASES:
         for key, (part, field) in {"tilt_vs_cw": ("screen_record", "annual_active_mean"),
                                    "tilt_vs_vwretd": ("tilt_vs_vwretd", "annual_mean_gap"),
@@ -799,7 +761,7 @@ def test_screen_reports_r4_two_calls_counts_and_tilt_stats(chain) -> None:
             assert entry["fragile"] == (tilt.sign(entry["primary"]) != tilt.sign(entry["last_close"]))
     assert s7["counts"]["primary"]["b2"]["rebalances"] == 1
     c_zero = s7["c_zero_by_exit_class"]["primary"]
-    assert c_zero["window_gap"]["cells"]["current"] > 0                             # the break pins 900005
+    assert c_zero["window_gap"]["cells"]["current"] > 0
     assert screen["r6"]["primary"]["me_missing"]["no_share_fact"]["cells"]["current"] > 0
     assert sum(screen["r6"]["primary"]["unpriced"]["cells"].values()) == 0
     blanked = screen["r6"]["primary"]["blanked_windows"]
@@ -814,7 +776,6 @@ def test_short_candidate_gets_a_typed_undefined_record(chain) -> None:
     assert (records["S1"]["first_month"], records["S1"]["months"]) == ("1991-01", 24)
     assert records["S2"]["months"] == 0 and records["S2"]["first_month"] is None
     assert not any(r["shortlisted"] for c, r in records.items() if c != "S7")
-    # Every run and cost case has a typed record with its month count; the fragility is typed, not computed.
     s1 = stage(out, "screen")["candidates"]["S1"]
     for run in d.RUNS:
         for case in d.CASES:
@@ -828,8 +789,6 @@ def test_short_candidate_gets_a_typed_undefined_record(chain) -> None:
 
 def test_a_short_last_close_run_is_typed_and_a_short_candidate_runs_no_engine(chain, frames, tmp_path,
                                                                                 monkeypatch) -> None:
-    """The look's last_close set is made to blank S7 down to 30 months; S1 is short in both runs. Only S7 calls the
-    engine (once per loader run) and only its primary run calls ``screen_record``; S1 checks each declaration."""
     out = copy_until(chain, tmp_path, "screen")
     blank = [str(m) for m in pd.period_range("1963-07", "1990-06", freq="M")]
 
@@ -867,7 +826,6 @@ def test_a_short_last_close_run_is_typed_and_a_short_candidate_runs_no_engine(ch
 @pytest.mark.parametrize("name", ["look", "screen"])
 def test_a_late_refusal_leaves_no_output_of_its_comparison_in_the_log(chain, frames, tmp_path, monkeypatch,
                                                                       name) -> None:
-    """``r4_counts`` refuses after the first criteria call of the look and of S7: none of their outputs is logged."""
     out = copy_until(chain, tmp_path, name)
     before = len((out / "run_log.jsonl").read_text().splitlines())
 
@@ -881,14 +839,11 @@ def test_a_late_refusal_leaves_no_output_of_its_comparison_in_the_log(chain, fra
     assert not any(e.get("call") in ("check_paired", "screen_record") for e in added)
 
 
-# R1: rows after t change nothing at t -----------------------------------------------------------
-
 @pytest.mark.parametrize("month, first, last, signal, positions", [
-    ("1976-06", "1974-10", "1977-06", "S7", 1),    # after the 1975 path break, before the 1979 merger
-    ("1981-06", "1979-10", "1982-06", "S2", 0)])   # S2 has values (two members with quarters from 1977)
+    ("1976-06", "1974-10", "1977-06", "S7", 1),
+    ("1981-06", "1979-10", "1982-06", "S2", 0)])
 def test_rows_after_t_change_no_signal_weight_decision_or_record_at_t(frames, month, first, last, signal,
                                                                        positions) -> None:
-    """Every value after the decision row t of rebalance r changes, the close of r included: nothing at r changes."""
     r = month_end(CAL, month)
     t = CAL[CAL.get_loc(r) - 1]
     end = month_end(CAL, last)
@@ -921,7 +876,6 @@ def test_rows_after_t_change_no_signal_weight_decision_or_record_at_t(frames, mo
         pd.testing.assert_frame_equal(a["pair"][run]["rebalances"].loc[:r], b["pair"][run]["rebalances"].loc[:r])
     held = [p for p in a["held"] if p["break_row"] <= t]
     assert len(held) == positions and held == [p for p in b["held"] if p["break_row"] <= t]
-    # The perturbation reaches the rows after t: the return on r and the later targets differ.
     assert not a["pair"]["primary"]["targets"]["tilt"].loc[r:].iloc[1:].equals(
         b["pair"]["primary"]["targets"]["tilt"].loc[r:].iloc[1:])
     assert a["pair"]["primary"]["cases"]["primary"]["cw"]["daily_net"].loc[r] != \
@@ -929,8 +883,6 @@ def test_rows_after_t_change_no_signal_weight_decision_or_record_at_t(frames, mo
 
 
 def test_break_flags_after_the_last_row_are_not_read(frames) -> None:
-    """A path_break flag on the first 1993 row changes no blank month or blanked window; a held position whose
-    path has no close on the last screen row refuses (the frozen file has no rule for it)."""
     data = make_data(frames)
     primary = d.frames_for(data, "primary")
     last = month_end(CAL, "1992-12")
@@ -956,8 +908,6 @@ def test_break_flags_after_the_last_row_are_not_read(frames) -> None:
 
 
 def test_the_signal_inputs_hold_no_row_after_1992(chain, frames) -> None:
-    """Every signal table loses its rows dated after 1992-12-31 at load, and each signal build refuses uncut
-    inputs. The annual records known in 1995 and 1996 no longer reach the coverage labels."""
     data = make_data(frames)
     last = month_end(CAL, "1992-12")
     full, cut = w.signal_inputs(data), d.screen_inputs(data)
@@ -977,8 +927,6 @@ def test_the_signal_inputs_hold_no_row_after_1992(chain, frames) -> None:
 
 
 def test_the_engine_frames_hold_no_value_after_1992(frames, monkeypatch) -> None:
-    """The first 1993 row stays as a date with no value. A spell that starts after 1992 is dropped, and so is a
-    column left without a spell. Each engine call refuses a value after 1992-12."""
     first_1993 = CAL[CAL > month_end(CAL, "1992-12")][0]
     world = world_frames([*small_members(CAL), Member(900019, 0.02, spell=(first_1993, OPEN))], CAL)
     rejoin = pd.DataFrame([{"permno": 900007, "indno": 1000502, "mbrstartdt": pd.Timestamp("1993-02-01"),
@@ -993,21 +941,20 @@ def test_the_engine_frames_hold_no_value_after_1992(frames, monkeypatch) -> None
     rows = cut["prices"].index
     assert list(rows[rows > last]) == [first_1993] and "900019" not in cut["prices"].columns
     assert "900007" in cut["prices"].columns and not (cut["intervals"]["start_date"] > last).any()
-    assert set(cut["prices"].columns) <= set(cut["intervals"]["permanent_id"])     # the backtest needs a spell
+    assert set(cut["prices"].columns) <= set(cut["intervals"]["permanent_id"])
     for key, fill in d.BLANK_ROW.items():
         row_ = cut[key].loc[first_1993]
         assert (row_.isna() if pd.isna(fill) else row_ == fill).all()
     pd.testing.assert_frame_equal(cut["prices"].loc[:last], raw["prices"].loc[:last, cut["prices"].columns])
     inputs = d.inputs_for(cut, d.no_signal(cut), start, end)
     d.check_engine_cut(inputs)
-    tilt.prepare(inputs)                                  # the engine accepts the end row
+    tilt.prepare(inputs)
     late = cut["disappearances"].iloc[:1].assign(effective_date=first_1993, known_at=first_1993)
     for changed in (d.inputs_for(raw, d.no_signal(raw), start, end), replace(inputs, intervals=raw["intervals"]),
                     replace(inputs, disappearances=pd.concat([inputs.disappearances, late], ignore_index=True))):
         with pytest.raises(RunnerStop) as caught:
             d.check_engine_cut(changed)
         assert caught.value.reason == "row_after_screen_end"
-    # Each engine call checks its inputs first.
     with pytest.raises(RunnerStop):
         d.engine_pair({run: raw for run in d.RUNS}, {run: d.no_signal(raw) for run in d.RUNS}, start, end)
     with pytest.raises(RunnerStop):
@@ -1018,11 +965,7 @@ def test_the_engine_frames_hold_no_value_after_1992(frames, monkeypatch) -> None
     assert caught.value.reason == "row_after_screen_end"
 
 
-# R4: the two-call rerun -----------------------------------------------------------------------
-
 def test_in_path_delisting_return_flips_the_sign_only_in_the_two_call_rerun() -> None:
-    """A held, overweighted cash merger with a +100 percent Y-row return in the path: the loader last_close rerun
-    (a second engine call) flips the active sign; the single-call engine comparison does not."""
     cal = pd.bdate_range("1979-01-02", "1983-02-28", name="date")
     big = row(cal, "1982-06-15")
     members = [Member(900101, 0.0, last=big, delist=("MER", "UNAV", "CASH"), y_return=1.0, drift=0.0002, vol=0.002,
@@ -1055,8 +998,6 @@ def test_in_path_delisting_return_flips_the_sign_only_in_the_two_call_rerun() ->
     assert single["fragile_active_sign"] == {"primary": False, "sensitivity_2x": False}
 
 
-# S3 across the seal ---------------------------------------------------------------------------
-
 def seal_inputs() -> sig.SignalInputs:
     days = pd.bdate_range("2017-01-02", "2021-12-31", name="date")
     cal = days[(days < sig.SEAL[0]) | (days >= sig.SEAL[1])]
@@ -1086,9 +1027,9 @@ def seal_inputs() -> sig.SignalInputs:
 
 def test_s3_is_built_once_per_seal_segment() -> None:
     inputs = seal_inputs()
-    r = pd.Timestamp("2020-08-31")               # the latest rdq (2020-04-24) is inside the seal
+    r = pd.Timestamp("2020-08-31")
     whole = sig.build_signals(inputs, pd.DatetimeIndex([r]))
-    assert np.isfinite(whole["values"]["S3"].loc[r, 1])                  # one segment would cross the seal
+    assert np.isfinite(whole["values"]["S3"].loc[r, 1])
     cut = sig.build_signals(d.segment_inputs(inputs, True), pd.DatetimeIndex([r]))
     assert cut["reasons"]["S3"].loc[r, 1] == "no_market_data"
     with pytest.raises(RunnerStop) as caught:
@@ -1103,8 +1044,6 @@ def test_s3_is_built_once_per_seal_segment() -> None:
     assert early.daily["date"].max() <= pd.Timestamp("2018-12-31") and early.index_daily["date"].max() <= \
         pd.Timestamp("2018-12-31")
 
-
-# Driver helpers -------------------------------------------------------------------------------
 
 def test_signal_frame_refuses_a_rebalance_without_a_signal_row(frames) -> None:
     data = make_data(frames)
@@ -1131,7 +1070,6 @@ def test_declaration_is_the_run_set_cut_to_the_span() -> None:
 
 
 def test_a_window_with_two_breaks_counts_once() -> None:
-    """Two path breaks of one member inside one 252-row window: each member-rebalance window counts once."""
     rows = pd.bdate_range("1980-01-01", periods=300, name="date")
     prices = pd.DataFrame({"1": 20.0}, index=rows)
     breaks = pd.DataFrame({"1": False}, index=rows)
@@ -1164,8 +1102,6 @@ def test_monthly_vwretd_leaves_a_month_with_a_missing_day_missing(frames) -> Non
     assert monthly.index[-1] == crit.SCREEN_END
 
 
-# Real size (opt-in) -----------------------------------------------------------------------------
-
 def real_size_members(cal: pd.DatetimeIndex, size: int = 500, per_year: int = 8) -> list[Member]:
     rng = np.random.default_rng(13)
     members = []
@@ -1184,7 +1120,7 @@ def real_size_members(cal: pd.DatetimeIndex, size: int = 500, per_year: int = 8)
             exit_ = None
         cause = causes[k % 4] if exit_ is not None else None
         if cause is None and exit_ is not None:
-            members.append(Member(900000 + k, g, spell=(spell_start, exit_)))       # left_index
+            members.append(Member(900000 + k, g, spell=(spell_start, exit_)))
         elif exit_ is not None:
             members.append(Member(900000 + k, g, spell=(spell_start, exit_), last=exit_, delist=cause,
                                   y_return=0.1 if cause[2] == "CASH" else math.nan))

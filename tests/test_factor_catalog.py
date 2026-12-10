@@ -1,5 +1,3 @@
-"""Structural checks for the Milestone 5 factor catalog (research/factor_catalog.csv)."""
-
 from __future__ import annotations
 
 import csv

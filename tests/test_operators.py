@@ -532,10 +532,8 @@ def test_ts_argmax_and_ts_argmin_are_one_based_and_keep_oldest_ties() -> None:
     argmin = ts_argmin(data, 3)
 
     assert np.isnan(argmax.loc[data.index[1], "AAA"])
-    # window [1, 3, 2] -> max 3 at 1-based index 2; min 1 at index 1
     assert argmax.loc[data.index[2], "AAA"] == pytest.approx(2.0)
     assert argmin.loc[data.index[2], "AAA"] == pytest.approx(1.0)
-    # window [3, 2, 5] -> max 5 at index 3; min 2 at index 2
     assert argmax.loc[data.index[3], "AAA"] == pytest.approx(3.0)
     assert argmin.loc[data.index[3], "AAA"] == pytest.approx(2.0)
     # window [4, 1, 1] -> max 4 at oldest index 1; min 1 ties keep oldest at 2

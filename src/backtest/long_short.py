@@ -1,15 +1,3 @@
-"""Long-short decile spread and quantile portfolio backtesting.
-
-This module provides decile and quantile spread portfolio backtesting for
-cross-sectional research factor panels. It constructs dollar-neutral (or
-configurable gross leverage) long-short portfolios, evaluates per-decile
-returns (D1..D10), computes long-minus-short spreads, tracks turnover, and
-applies explicit frictional costs (transaction costs and slippage).
-
-It does not place trades, connect to a broker, or fetch remote data. All
-calculations are strictly simulated, reproducible, and explainable.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -61,24 +49,6 @@ from data.constituent_table import ValidatedConstituentIntervals
 
 @dataclass(frozen=True)
 class LongShortBacktestResult:
-    """Container for long-short decile spread backtest outputs.
-
-    equity_curve: Cumulative portfolio equity series (starts at initial_capital).
-    returns: Net portfolio returns after transaction costs and slippage.
-    gross_returns: Gross portfolio returns before costs.
-    decile_returns: DataFrame with columns D1..D{quantiles} containing period returns for each decile.
-    spread_returns: Top-minus-bottom quantile return spread series (D{quantiles} - D1).
-    long_holdings: Post-rebalance target holdings DataFrame for the long leg.
-    short_holdings: Post-rebalance target holdings DataFrame for the short leg (absolute positive weights).
-    net_holdings: Net target holdings DataFrame (long_holdings - short_holdings).
-    turnover: Period turnover series (sum of absolute trade weight changes).
-    transaction_costs: Transaction cost impact series.
-    slippage_costs: Slippage impact series.
-    total_trading_costs: Combined transaction cost and slippage series.
-    metrics: Summary dictionary with Sharpe, annualized return/volatility, drawdown, win rate, and decile monotonicity.
-    assumptions: Dictionary of configuration parameters and model assumptions.
-    """
-
     equity_curve: pd.Series
     returns: pd.Series
     gross_returns: pd.Series
@@ -223,7 +193,6 @@ def run_long_short_backtest(
     n_dates = len(accounting_dates)
     columns = sub_prices.columns
 
-    # Allocate output containers
     long_values = np.zeros((n_dates, len(columns)), dtype=float)
     short_values = np.zeros((n_dates, len(columns)), dtype=float)
     net_values = np.zeros((n_dates, len(columns)), dtype=float)
@@ -281,7 +250,6 @@ def run_long_short_backtest(
         events_today = prepared_events.get(date, ())
         terminal_returns = {record["permanent_id"]: record["terminal_return"] for record in events_today}
 
-        # Validate held endpoints before valuation, drift, or any liquidation.
         if halt:
             values, halted = _halt_gap_returns(
                 marks=marks, current=price_values[i], valid=close_valid[i],
@@ -320,7 +288,6 @@ def run_long_short_backtest(
             pretrade_net.loc[list(terminal_returns)] = 0.0
             settled.update(terminal_returns)
         actual_target = None
-        # Calculate decile returns for diagnostic tracking
         if date in rebalance_dates:
             # These quantile returns describe the incoming interval diagnostically.
             # Executable P&L above uses exclusively previously held positions.
@@ -359,7 +326,6 @@ def run_long_short_backtest(
                         decile_returns.loc[date, d_top] - decile_returns.loc[date, d_bottom]
                     )
 
-                # Build target long and short weights
                 top_assets = valid_scores.index[quantile_bins == q_labels[-1]]
                 bottom_assets = valid_scores.index[quantile_bins == q_labels[0]]
 
@@ -370,10 +336,8 @@ def run_long_short_backtest(
                     target_long[top_assets] = half_leverage / len(top_assets)
                     target_short[bottom_assets] = half_leverage / len(bottom_assets)
                 elif weighting_scheme == "rank":
-                    # Top decile: higher score -> higher weight
                     top_ranks = valid_scores[top_assets].rank(ascending=True, method="average")
                     target_long[top_assets] = half_leverage * (top_ranks / top_ranks.sum())
-                    # Bottom decile: lower score -> higher short weight (rank descending)
                     bottom_ranks = valid_scores[bottom_assets].rank(ascending=False, method="average")
                     target_short[bottom_assets] = half_leverage * (bottom_ranks / bottom_ranks.sum())
                 elif weighting_scheme == "inverse_volatility":
@@ -416,8 +380,6 @@ def run_long_short_backtest(
                         + turnover_penalty_lambda * previous_target
                     )
                 target_net.loc[~target_net.index.isin(valid_scores.index)] = 0.0
-                # Net opposing positions first, then normalize the disjoint legs.
-                # A degenerate blend uses the feasible fresh decision-time target.
                 positive = target_net.clip(lower=0.0)
                 negative = -target_net.clip(upper=0.0)
                 if positive.sum() <= 1e-12 or negative.sum() <= 1e-12:
@@ -443,7 +405,6 @@ def run_long_short_backtest(
             else:
                 target_net = pd.Series(0.0, index=columns)
 
-            # The frozen target reference stays independent of execution prices.
             previous_target = target_net.copy()
             _validate_terminal_target(target_net, settled, date=date)
             actual_target = target_net
@@ -536,7 +497,6 @@ def run_long_short_backtest(
     total_costs = pd.Series(total_costs, index=accounting_dates, name="total_trading_cost_impact")
     equity = pd.Series(equity, index=accounting_dates, name="equity")
 
-    # Summary metrics
     metrics = _calculate_long_short_metrics(
         equity=equity,
         returns=net_returns.iloc[1:],
@@ -622,7 +582,6 @@ def run_long_short_backtest(
 
 
 def _type_locked_exposure(ledger: dict[str, Any], row: dict[str, Any], weights: pd.Series, gross: float) -> None:
-    """H-3d: type post-cost net and gross departures at an execution row with a non-empty ``K_t``."""
     if not row["locked"]:
         return
     net, excess = float(weights.sum()), float(weights.abs().sum()) - gross
@@ -747,7 +706,6 @@ def _calculate_long_short_metrics(
 
     spread_mean = float(spread_returns.mean()) if len(spread_returns) > 0 else 0.0
 
-    # Decile monotonicity: correlation between decile index (1..Q) and mean return
     decile_means = decile_returns.mean(axis=0)
     if len(decile_means.dropna()) >= 2:
         indices = np.arange(1, len(decile_means) + 1)

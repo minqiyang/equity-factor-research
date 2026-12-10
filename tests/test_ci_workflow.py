@@ -1,10 +1,3 @@
-"""CI workflow conformance: lanes, thread limits, the required gate, and data scope.
-
-Moved from the retired Track A campaign conformance suite on 2026-09-23. The lane
-partition test was added with the four-shard layout on 2026-09-28. The docs-only
-change scope tests were added on 2026-10-11.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path

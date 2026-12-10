@@ -1,11 +1,3 @@
-"""M4.8 Stage B engine oracles: T-HALT-1..9, T-CAUSAL-1..3, and T-HAC-1 (plan 4.3, 6.4, 8.1).
-
-Every fixture is a small synthetic daily panel. ``halt_gap_return_v1`` marks a
-held asset at its last observed close, realizes the gap at its next close, and
-executes scheduled rows under ``self_financing_locked_capital_v1``. No test
-opens a network connection or reads private data.
-"""
-
 from __future__ import annotations
 
 import math
@@ -40,7 +32,6 @@ def walk(n_assets: int, seed: int, dates: pd.DatetimeIndex = DATES) -> pd.DataFr
 
 
 def ranked(prices: pd.DataFrame, order: list[str], *, after: int | None = None, later: list[str] | None = None):
-    """Constant scores: earlier names rank higher; from row ``after`` on, ``later`` gives the order."""
     scores = pd.DataFrame(0.0, index=prices.index, columns=prices.columns)
     for rank, asset in enumerate(order):
         scores[asset] = float(len(order) - rank)
@@ -81,14 +72,11 @@ def locked_rows(result) -> dict[pd.Timestamp, dict]:
     return {row["date"]: row for row in result.halt_ledger["locked_execution_rows"]}
 
 
-# ---------------------------------------------------------------- T-HALT-1, 2
-
-
 @pytest.mark.parametrize("engine", ["long_only", "long_short"])
 def test_t_halt_1_2_gap_return_at_resumption_equals_the_price_ratio(engine):
     prices = walk(8, 1)
     signals = ranked(prices, [f"A{i:02d}" for i in range(8)])
-    asset = "A00" if engine == "long_only" else "A07"  # a long and a short position
+    asset = "A00" if engine == "long_only" else "A07"
     edited = halt(prices, asset, 30, 33)
     if engine == "long_only":
         result = long_only(edited, signals, top_n=2)
@@ -107,9 +95,6 @@ def test_t_halt_1_2_gap_return_at_resumption_equals_the_price_ratio(engine):
     assert summary["unmarked_halt_row_count"] == 3 and summary["locked_execution_row_count"] == 0
 
 
-# ---------------------------------------------------------------- T-HALT-3, 3b, 3c (long-only book and benchmark)
-
-
 def _long_only_invariants(result):
     cash = result.cash_balance
     gross = result.holdings.sum(axis=1)
@@ -126,13 +111,13 @@ def test_t_halt_3_untradeable_target_stays_in_cash_and_a_locked_asset_keeps_its_
     prices = walk(6, 2)
     order = ["A00", "A01", "A02", "A03", "A04", "A05"]
     signals = ranked(prices, order, after=R2 - 3, later=["A01", "A02", "A00", "A03", "A04", "A05"])
-    edited = halt(halt(prices, "A02", R2, R2 + 1), "A00", R2 - 1, R2 + 2)  # A02 unheld target, A00 held
+    edited = halt(halt(prices, "A02", R2, R2 + 1), "A00", R2 - 1, R2 + 2)
     result = long_only(edited, signals, top_n=2)
     row = locked_rows(result)[DATES[R2]]
     assert row["untradeable_targets"] == ["A02"] and list(row["locked"]) == ["A00"]
     assert result.holdings.loc[DATES[R2], "A02"] == 0.0
     free = 1.0 - row["locked"]["A00"]
-    assert row["phi"][1] == pytest.approx(free, rel=1e-12)  # W' = 1 over A01 and A02
+    assert row["phi"][1] == pytest.approx(free, rel=1e-12)
     cost = result.total_trading_costs.loc[DATES[R2]] / (1.0 + result.gross_returns.loc[DATES[R2]])
     assert result.cash_balance.loc[DATES[R2]] / result.equity_curve.loc[DATES[R2]] == pytest.approx(
         0.5 * (free - cost) / (1.0 - cost), rel=1e-9)  # A02's share stays in cash; the free sleeve pays the cost
@@ -140,7 +125,7 @@ def test_t_halt_3_untradeable_target_stays_in_cash_and_a_locked_asset_keeps_its_
     quantity = values(result, "A00").iloc[R2 - 2:R2 + 2] / mark
     assert np.allclose(quantity, quantity.iloc[0], rtol=1e-12)
     assert (DATES[R2], "A02") in result.halt_ledger["untradeable_execution_cells"]
-    assert result.holdings.loc[DATES[R3], "A02"] > 0.0  # bought at the next reset with a close
+    assert result.holdings.loc[DATES[R3], "A02"] > 0.0
     _long_only_invariants(result)
 
 
@@ -195,14 +180,11 @@ def test_t_halt_3c_locked_turnover_and_cost_are_charged_at_the_release_row():
         free_turnover * 5.0 / 10_000.0 * (1.0 + result.gross_returns.iloc[R2]), rel=1e-12)
 
 
-# ---------------------------------------------------------------- T-HALT-4, 4b (long-short)
-
-
 def test_t_halt_4_short_side_halt_mirrors_the_long_side():
     prices = walk(8, 5)
     order = [f"A{i:02d}" for i in range(8)]
     signals = ranked(prices, order, after=R2 - 3, later=["A00", "A01", "A02", "A03", "A04", "A06", "A05", "A07"])
-    edited = halt(halt(prices, "A07", R2 - 1, R2 + 2), "A05", R2, R2 + 1)  # A07 held short, A05 unheld short target
+    edited = halt(halt(prices, "A07", R2 - 1, R2 + 2), "A05", R2, R2 + 1)
     result = long_short(edited, signals)
     row = locked_rows(result)[DATES[R2]]
     assert list(row["locked"]) == ["A07"] and row["locked"]["A07"] < 0.0 and row["untradeable_targets"] == ["A05"]
@@ -222,9 +204,9 @@ def _typed(result, kind):
 def test_t_halt_4b_outgoing_short_and_side_reversal_are_matched_at_zero_pre_cost_net():
     prices = walk(8, 6)
     order = [f"A{i:02d}" for i in range(8)]
-    reversal = ["A07", "A06", "A02", "A03", "A04", "A05", "A00", "A01"]  # locked long A00 now targeted short
+    reversal = ["A07", "A06", "A02", "A03", "A04", "A05", "A00", "A01"]
     signals = ranked(prices, order, after=R2 - 3, later=reversal)
-    edited = halt(halt(prices, "A00", R2 - 1, R2 + 2), "A07", R2 - 1, R2 + 2)  # A07 an outgoing short
+    edited = halt(halt(prices, "A00", R2 - 1, R2 + 2), "A07", R2 - 1, R2 + 2)
     result = long_short(edited, signals)
     row = locked_rows(result)[DATES[R2]]
     assert row["locked"]["A00"] > 0.0 and row["locked"]["A07"] < 0.0
@@ -247,7 +229,7 @@ def test_t_halt_4b_a_locked_leg_above_the_other_legs_attainable_value_is_typed()
         edited = halt(edited, asset, start, stop)
     result = long_short(edited, signals)
     row = locked_rows(result)[DATES[R2]]
-    assert row["lam"][1] > row["attainable"][-1]  # locked long exceeds the short leg's attainable value
+    assert row["lam"][1] > row["attainable"][-1]
     assert row["pre_cost_net"] == pytest.approx(row["lam"][1] - row["attainable"][-1], rel=1e-12)
     net = _typed(result, "locked_net_exposure")
     assert [r["date"] for r in net] == [DATES[R2]]
@@ -278,16 +260,13 @@ def test_t_halt_4b_symmetric_locked_legs_type_the_cost_created_gross_excess():
 def test_t_halt_4b_between_reset_drift_is_recorded_and_never_typed():
     dates = DATES
     prices = pd.DataFrame(50.0, index=dates, columns=["L", "S"])
-    prices.loc[dates[R1 + 1]:, "L"] = 50.5  # +1 percent on the long leg, 0 percent on the short leg
+    prices.loc[dates[R1 + 1]:, "L"] = 50.5
     signals = pd.DataFrame({"L": 1.0, "S": 0.0}, index=dates)
     result = long_short(prices, signals, quantiles=2, costs=(0.0, 0.0))
     net = result.net_holdings.sum(axis=1)
     assert net.loc[dates[R1 + 1]] == pytest.approx(0.005 / 1.005, rel=1e-12)
     assert round(float(net.loc[dates[R1 + 1]]), 6) == 0.004975
     assert result.halt_ledger["typed_exposure_rows"] == [] and result.halt_ledger["locked_execution_rows"] == []
-
-
-# ---------------------------------------------------------------- T-HALT-5, 6, 7b, 8, 9
 
 
 def _event(asset, effective, reference, known, value):
@@ -348,7 +327,6 @@ def test_t_halt_7b_complete_inputs_are_byte_identical_to_raise(engine):
     halted = _numeric_fields(run(edited, signals, terminal_events=events, **kwargs))
     for name, frame in raised.items():
         assert frame.equals(halted[name]), name
-    # a held asset's halt on a non-execution row falls outside the precondition: raise refuses it
     gap = halt(prices, "A00", 30, 31)
     signals_held = ranked(prices, [f"A{i:02d}" for i in range(12)])
     with pytest.raises(BacktestValidationError):
@@ -384,11 +362,7 @@ def test_t_halt_9_the_halt_policy_refuses_an_impact_model(engine):
     assert refused.value.reason == "halt_policy_impact_model_unsupported"
 
 
-# ---------------------------------------------------------------- T-CAUSAL-1..3
-
-
 def _perturb(prices: pd.DataFrame, events: pd.DataFrame | None, t: int, kind: str, rng):
-    """Edit only rows ``> t``: scale, a new halt, a disappearance with or without an event, delete, or append."""
     settled = set() if events is None else set(events["permanent_id"])
     candidates = [a for a in prices.columns if a not in settled]  # an evidenced asset keeps its reference close
     edited, asset = prices.copy(), candidates[int(rng.integers(len(candidates)))]
@@ -408,7 +382,7 @@ def _perturb(prices: pd.DataFrame, events: pd.DataFrame | None, t: int, kind: st
             events = new if events is None else pd.concat([events, new], ignore_index=True)
     elif kind == "delete":
         edited = edited.iloc[:int(rng.integers(t + 2, n + 1))]
-    else:  # append
+    else:
         extra = pd.bdate_range(prices.index[-1] + pd.offsets.BDay(), periods=int(rng.integers(1, 30)))
         tail = pd.DataFrame(edited.iloc[-1].to_numpy() * np.exp(np.cumsum(rng.normal(0, 0.01, (len(extra), n_cols(
             edited))), axis=0)), index=extra, columns=edited.columns)
@@ -467,9 +441,6 @@ def test_t_causal_1_3_edits_after_t_leave_every_row_up_to_t_unchanged(book):
     assert compared >= 150
 
 
-# ---------------------------------------------------------------- T-HAC-1
-
-
 def test_t_hac_1_segment_aware_estimator():
     rng = np.random.default_rng(30)
     values = pd.Series(rng.normal(0.02, 0.1, 94))
@@ -501,9 +472,6 @@ def test_t_hac_1_segment_aware_estimator():
         runner.return_test_statistics(ic.reset_index(drop=True), periods_per_year=12)["hac_statistic"], rel=1e-12)
 
 
-# ---------------------------------------------------------------- M48B-A1-A01: a present invalid close is corrupt data
-
-
 @pytest.mark.parametrize("engine", ["long_only", "long_short"])
 @pytest.mark.parametrize("value", [0.0, -1.0, np.inf, -np.inf])
 def test_a01_a_present_invalid_held_close_refuses_and_a_missing_close_stays_a_halt(engine, value):
@@ -523,7 +491,7 @@ def test_a01_a_present_invalid_held_close_refuses_and_a_missing_close_stays_a_ha
 def test_a01_a_present_invalid_close_on_an_unheld_target_refuses_at_execution(engine):
     prices = walk(8, 2)
     order = [f"A{i:02d}" for i in range(8)]
-    later = ["A02", "A00", "A01", "A03", "A04", "A05", "A06", "A07"]  # A02 enters the long leg at R2
+    later = ["A02", "A00", "A01", "A03", "A04", "A05", "A06", "A07"]
     signals = ranked(prices, order, after=R2 - 3, later=later)
     corrupt = prices.copy()
     corrupt.iloc[R2, corrupt.columns.get_loc("A02")] = 0.0

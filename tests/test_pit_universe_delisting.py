@@ -1,5 +1,3 @@
-"""Synthetic PIT identity, availability, and terminal cash accounting oracles."""
-
 import json
 
 import numpy as np
@@ -251,7 +249,6 @@ def test_terminal_costs_and_residual_cash_follow_existing_convention(kind):
         transaction_cost_bps=10,
         slippage_bps=20,
     )
-    # First scheduled position establishes gross exposure 1 and pays 30 bps.
     assert book.equity_curve.loc[dates[4]] == pytest.approx(99.7)
     weight = 1 if kind == "lo" else 0.5
     assert book.terminal_cashflows.loc[dates[5], "SEC_A"] == pytest.approx(
@@ -521,7 +518,6 @@ def test_bounded_window_lag_and_event_outside_evaluation(kind):
     assert holdings(kind, book).iloc[:2].eq(0).all().all()
     assert book.terminal_event_log == ()
     assert book.terminal_cashflows.eq(0).all().all()
-    # An already-settled security remains closed in a later bounded window.
     prices.loc[dates[5] :, "SEC_A"] = np.nan
     later = run(
         kind,

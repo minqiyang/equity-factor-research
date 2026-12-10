@@ -1,8 +1,3 @@
-"""Draw every README image in both themes.
-
-    python build.py                 # writes assets/readme/<name>-light.svg and <name>-dark.svg
-    python build.py --png /tmp/png  # also writes PNG previews (needs Google Chrome)
-"""
 import argparse
 import importlib
 from pathlib import Path

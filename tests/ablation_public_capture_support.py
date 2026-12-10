@@ -1,5 +1,3 @@
-"""Committed synthetic public corpus promoted from the accepted A2 probe."""
-
 from dataclasses import asdict
 from decimal import Decimal
 from fractions import Fraction
@@ -181,5 +179,3 @@ def collect():
             records[f"invalid_{role}_{type(argument).__name__}"] = value
     # JSON round trip ensures identical tuple/list representation in test oracles.
     return json.loads(json.dumps(records, sort_keys=True))
-
-

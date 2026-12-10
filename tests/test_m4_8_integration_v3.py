@@ -1,13 +1,3 @@
-"""M4.8 Stage B integration oracles on a rule v2 snapshot (integration seams I-1..I-4).
-
-The module fixture retrieves a rule v2 snapshot through Stage A's harness and
-runs the whole chain once: terminal template and schema v3 validation with
-segments from the build manifest, projection, the v3 support file, the
-membership census and census v3, a registration v3 document bound to the
-snapshot files, and ``run_rerun`` on it. No test opens a network connection or
-reads private data.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -75,14 +65,11 @@ def _rerun(chain, tmp_path, change):
                             census_json=chain["census_json"], code_commit="fixture")
 
 
-# ---------------------------------------------------------------- I-1 binding and per-side loaders
-
-
 def test_i1_run_rerun_binds_a_rule_v2_snapshot_and_runs_each_segment_on_its_side(chain):
     sidecar = chain["sidecar"]
     assert sidecar["schema_version"] == "m4_8_sp500_pit_rerun_result_v3" and sidecar["run_status"] == "completed"
     assert sidecar["header"]["segment_access_logs"] == {"pre": ["discovery_pre"], "post": ["discovery_post"]}
-    assert chain["loads"] == [["discovery_pre"], ["discovery_post"]]  # the files the verified inventory names
+    assert chain["loads"] == [["discovery_pre"], ["discovery_post"]]
     snapshot = Snapshot.open(chain["snap"])
     calendar = snapshot.calendar()
     build = json.loads((chain["snap"] / "membership/membership_build_manifest.json").read_text())
@@ -118,9 +105,6 @@ def test_i1_a_segment_row_the_snapshot_does_not_produce_is_a_census_runner_incon
     assert sidecar["stop"]["reason"] == "census_runner_inconsistency:segment_rows"
 
 
-# ---------------------------------------------------------------- I-2 terminal scoping on rule v2
-
-
 def test_i2_rule_v2_validation_derives_segments_and_reads_one_side(chain):
     report = json.loads((chain["snap"] / terminal.VALIDATION).read_text())
     assert report["schema_version"] == "m4_8_terminal_validation_v3"
@@ -142,9 +126,6 @@ def test_i2_the_terminal_cli_runs_schema_v3_on_a_rule_v2_snapshot(chain, capsys)
     assert list(template.columns)[:len(terminal.EVIDENCE_COLUMNS_V3)] == list(terminal.EVIDENCE_COLUMNS_V3)
 
 
-# ---------------------------------------------------------------- I-3 support per segment
-
-
 def test_i3_rule_v2_support_is_per_segment_and_feeds_census_v3(chain):
     support = chain["support"]
     assert set(support["segments"]) == {"pre", "post"}
@@ -161,9 +142,6 @@ def test_i3_rule_v2_support_is_per_segment_and_feeds_census_v3(chain):
     assert stored["support_sha256"] == support["support_sha256"]
 
 
-# ---------------------------------------------------------------- I-4 runtime bracket refusal, both directions
-
-
 @pytest.mark.parametrize("segment_id, borrow", [("pre", "post"), ("post", "pre")])
 def test_i4_a_segment_input_with_a_row_from_the_other_side_refuses(segment_id, borrow):
     runs = dict(zip(("pre", "post"), sup.runs()))
@@ -175,9 +153,6 @@ def test_i4_a_segment_input_with_a_row_from_the_other_side_refuses(segment_id, b
     with pytest.raises(runner.RunnerStop) as stop:
         runner.prepare_segment(bad, registered[segment_id], sup.registration()["holdout"], sup.horizon())
     assert stop.value.reason == "seal_bracket_computation_forbidden"
-
-
-# ---------------------------------------------------------------- M48B-A1-M02: the registered inventory binds the universe
 
 
 def _copy(chain, tmp_path):
@@ -205,7 +180,7 @@ def test_m02_the_registration_binds_the_inventory_and_the_build_manifest(chain):
     assert snapshot["inventory_sha256"] == runner.sha256_bytes((chain["snap"] / "panel/inventory_discovery.json").read_bytes())
     assert snapshot["build_manifest_sha256"] == runner.sha256_bytes(
         (chain["snap"] / "membership/membership_build_manifest.json").read_bytes())
-    assert chain["sidecar"]["header"]["segments"]["post"]["member_columns"] == 12  # the restored baseline run
+    assert chain["sidecar"]["header"]["segments"]["post"]["member_columns"] == 12
 
 
 def test_m02_a_removed_inventory_member_refuses_before_any_panel_load(chain, tmp_path, monkeypatch):
@@ -229,11 +204,7 @@ def test_m02_an_edited_build_manifest_refuses_before_any_panel_load(chain, tmp_p
     assert loads == []
 
 
-# ---------------------------------------------------------------- A2-B-ADV-1: access logs come from the opened paths
-
-
 def _redirected_inventory(chain):
-    """The post-side record of ``W00`` pointed at its pre-side file (with that file's digest)."""
     inventory = json.loads((chain["snap"] / "panel/inventory_discovery.json").read_bytes())
     pre = next(r for r in inventory["files"] if r["symbol"] == "W00.US#E1" and r["side"] == "discovery_pre")
     for record in inventory["files"]:
@@ -264,9 +235,6 @@ def test_adv1_the_support_access_log_reports_a_wrong_side_open(chain):
     rows = calendar[segment.feature_floor_row:segment.last_book_row + 1]
     _, opened = segment_bars(chain["snap"], _redirected_inventory(chain), segment.side, ["W00.US#E1"], rows)
     assert opened == ["discovery_pre"]
-
-
-# ---------------------------------------------------------------- M48B-A1-M03: no split table outside the registered inventory
 
 
 def _plant_split(snap, relative, pid="W00.US#E1"):

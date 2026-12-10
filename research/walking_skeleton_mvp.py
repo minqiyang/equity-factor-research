@@ -1,14 +1,3 @@
-"""End-to-end walking-skeleton diagnostic pipeline.
-
-This module wires the committed 50-stock static diagnostic cohort through the
-three frozen diagnostic factors, a small IC/ICIR/Newey-West/DSR summary, and
-the existing equal-weight monthly long-only backtester with 5 bps slippage.
-
-It is DIAGNOSTIC_ONLY. The static cohort is not point-in-time universe
-evidence. Outputs are not profitability, strategy validation, or a 14-trial
-campaign run.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -63,8 +52,6 @@ EXECUTION_LAG_PERIODS = 1
 
 @dataclass(frozen=True)
 class WalkingSkeletonConfig:
-    """Frozen diagnostic settings for the walking-skeleton pipeline."""
-
     manifest_path: Path = DEFAULT_MANIFEST_PATH
     rebalance_frequency: str = "ME"
     top_n: int = 5
@@ -77,8 +64,6 @@ class WalkingSkeletonConfig:
 
 
 def calculate_diagnostic_factor(factor_id: str, prices: pd.DataFrame) -> pd.DataFrame:
-    """Compute one frozen diagnostic factor on a price panel."""
-
     if factor_id == MOM_12_1:
         return calculate_12_1_momentum(
             prices,
@@ -133,8 +118,6 @@ def execution_aligned_forward_returns(
 
 
 def month_end_dates(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
-    """Return last observed source-row dates in each calendar month."""
-
     date_series = pd.Series(index=index, data=index)
     return pd.DatetimeIndex(date_series.resample("ME").last().dropna().to_list())
 
@@ -144,8 +127,6 @@ def build_equal_weight_benchmark(
     *,
     starting_price: float,
 ) -> pd.Series:
-    """Build a synthetic equal-weight cohort benchmark price series."""
-
     daily_returns = prices.pct_change(fill_method=None).mean(axis=1).fillna(0.0)
     return (starting_price * (1.0 + daily_returns).cumprod()).rename(
         "diagnostic_cohort_equal_weight_benchmark"
@@ -159,8 +140,6 @@ def run_walking_skeleton_mvp(
     experiment_log_path: Path | None = None,
     write_outputs: bool = True,
 ) -> dict[str, Any]:
-    """Run the 50-stock diagnostic walking skeleton and optionally write reports."""
-
     experiment_log_path = (
         resolve_experiment_log_path(
             report_path,
@@ -254,8 +233,6 @@ def run_walking_skeleton_mvp(
 
 
 def write_skeleton_experiment_log(*, result: dict[str, Any]) -> dict[str, object]:
-    """Write a deterministic JSON log for the walking-skeleton diagnostic."""
-
     config: WalkingSkeletonConfig = result["config"]
     first_backtest: BacktestResult = result["factors"][MOM_12_1]["backtest"]
     factor_metrics = {
@@ -354,8 +331,6 @@ def write_skeleton_experiment_log(*, result: dict[str, Any]) -> dict[str, object
 
 
 def write_report(*, result: dict[str, Any]) -> None:
-    """Write the consolidated diagnostic evidence summary."""
-
     report_path = Path(result["report_path"])
     report_path.parent.mkdir(parents=True, exist_ok=True)
     config: WalkingSkeletonConfig = result["config"]
@@ -481,8 +456,6 @@ def main(
     report_path: Path = DEFAULT_REPORT_PATH,
     experiment_log_path: Path | None = None,
 ) -> None:
-    """Run the walking-skeleton diagnostic with default settings."""
-
     run_walking_skeleton_mvp(
         report_path=report_path,
         experiment_log_path=experiment_log_path,

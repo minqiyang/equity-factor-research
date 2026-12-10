@@ -1,5 +1,3 @@
-"""Tests for Purged and Embargoed Combinatorial Cross-Validation (CPCV)."""
-
 from __future__ import annotations
 
 import math
@@ -19,27 +17,22 @@ from features.diagnostics import probability_of_backtest_overfitting
 
 
 def test_purged_split_validates_constructor_arguments() -> None:
-    # n_splits must be >= 2
     with pytest.raises(ValueError, match="n_splits must be an integer >= 2"):
         PurgedGroupTimeSeriesSplit(n_splits=1)
     with pytest.raises(ValueError, match="n_splits must be an integer >= 2"):
         PurgedGroupTimeSeriesSplit(n_splits="five")  # type: ignore[arg-type]
 
-    # n_test_groups must be in [1, n_splits - 1]
     with pytest.raises(ValueError, match="n_test_groups must be an integer in"):
         PurgedGroupTimeSeriesSplit(n_splits=5, n_test_groups=0)
     with pytest.raises(ValueError, match="n_test_groups must be an integer in"):
         PurgedGroupTimeSeriesSplit(n_splits=5, n_test_groups=5)
 
-    # holding_periods must be >= 0
     with pytest.raises(ValueError, match="holding_periods must be a non-negative integer"):
         PurgedGroupTimeSeriesSplit(n_splits=5, holding_periods=-1)
 
-    # embargo_periods must be >= 0
     with pytest.raises(ValueError, match="embargo_periods must be a non-negative integer"):
         PurgedGroupTimeSeriesSplit(n_splits=5, embargo_periods=-2)
 
-    # embargo_pct must be in [0.0, 1.0)
     with pytest.raises(ValueError, match="embargo_pct must be a float in"):
         PurgedGroupTimeSeriesSplit(n_splits=5, embargo_pct=1.0)
     with pytest.raises(ValueError, match="embargo_pct must be a float in"):
@@ -53,16 +46,15 @@ def test_purged_split_combinatorial_split_counts() -> None:
     assert len(list(cv_1.split(X))) == 5
 
     cv_2 = PurgedGroupTimeSeriesSplit(n_splits=5, n_test_groups=2)
-    assert cv_2.get_n_splits(X) == math.comb(5, 2)  # 10
+    assert cv_2.get_n_splits(X) == math.comb(5, 2)
     assert len(list(cv_2.split(X))) == 10
 
     cv_3 = PurgedGroupTimeSeriesSplit(n_splits=6, n_test_groups=3)
-    assert cv_3.get_n_splits(X) == math.comb(6, 3)  # 20
+    assert cv_3.get_n_splits(X) == math.comb(6, 3)
     assert len(list(cv_3.split(X))) == 20
 
 
 def test_purged_split_purging_boundary_exact_exclusion() -> None:
-    # 100 samples, 5 equal groups: [0..19], [20..39], [40..59], [60..79], [80..99]
     n_samples = 100
     X = np.arange(n_samples).reshape(-1, 1)
     holding_periods = 5
@@ -76,23 +68,17 @@ def test_purged_split_purging_boundary_exact_exclusion() -> None:
 
     splits = list(cv.split(X))
 
-    # Test fold 1: test group is group 1 -> indices [20..39]
     train_idx, test_idx = splits[1]
     np.testing.assert_array_equal(test_idx, np.arange(20, 40))
 
-    # In group 0 ([0..19]), samples with start + holding >= 20 overlap with test group 1!
-    # For start in [15..19], start + 5 in [20..24] >= 20.
-    # Therefore, samples 15, 16, 17, 18, 19 MUST be purged from training set!
     for p in range(15, 20):
         assert p not in train_idx, f"Sample {p} should have been purged due to holding overlap"
 
-    # Samples 0..14 do not overlap: 14 + 5 = 19 < 20.
     for p in range(0, 15):
         assert p in train_idx, f"Sample {p} should be retained in train set"
 
 
 def test_purged_split_embargo_boundary_exact_exclusion() -> None:
-    # 100 samples, 5 groups: [0..19], [20..39], [40..59], [60..79], [80..99]
     n_samples = 100
     X = np.arange(n_samples).reshape(-1, 1)
     embargo_periods = 4
@@ -106,16 +92,12 @@ def test_purged_split_embargo_boundary_exact_exclusion() -> None:
 
     splits = list(cv.split(X))
 
-    # Test fold 1: test group is [20..39]
     train_idx, test_idx = splits[1]
     np.testing.assert_array_equal(test_idx, np.arange(20, 40))
 
-    # Samples immediately following test group [20..39] within embargo 4:
-    # 40, 41, 42, 43 MUST be embargoed (excluded)!
     for e in range(40, 44):
         assert e not in train_idx, f"Sample {e} should have been embargoed"
 
-    # Sample 44 is outside embargo window and should be retained
     assert 44 in train_idx
 
 
@@ -180,7 +162,7 @@ def test_cpcv_pbo_purging_and_embargo_reduces_training_samples() -> None:
     assert result["mean_purged_samples"] > 0.0
     assert 0.0 <= result["pbo"] <= 1.0
     assert 0.0 <= result["prob_loss"] <= 1.0
-    assert result["n_combinations"] == 6  # C(4, 2) = 6
+    assert result["n_combinations"] == 6
     assert len(result["oos_sharpe_distribution"]) == 6
 
 
@@ -251,7 +233,6 @@ def test_cpcv_pbo_refuses_short_geometry_with_typed_reason() -> None:
 
 
 def test_purged_split_combined_holding_and_embargo_boundaries() -> None:
-    # 100 samples, 5 groups: [0..19], [20..39], [40..59], [60..79], [80..99]
     n_samples = 100
     X = np.arange(n_samples).reshape(-1, 1)
     holding_periods = 5
@@ -266,11 +247,9 @@ def test_purged_split_combined_holding_and_embargo_boundaries() -> None:
 
     splits = list(cv.split(X))
 
-    # Fold 1: test group is [20..39]
     train_idx, test_idx = splits[1]
     np.testing.assert_array_equal(test_idx, np.arange(20, 40))
 
-    # Pre-test purge: samples [15..19] overlap with test start (20)
     for p in range(15, 20):
         assert p not in train_idx, f"Pre-test sample {p} should be purged"
 
@@ -279,11 +258,9 @@ def test_purged_split_combined_holding_and_embargo_boundaries() -> None:
     for p in range(40, 45):
         assert p not in train_idx, f"Post-test overlapping sample {p} should be purged"
 
-    # Post-label embargo: samples in (44, 44 + 4] = [45..48] are embargoed
     for e in range(45, 49):
         assert e not in train_idx, f"Post-label sample {e} should be embargoed"
 
-    # Retained in train: [0..14] and [49..99]
     expected_train = sorted(list(range(0, 15)) + list(range(49, 100)))
     np.testing.assert_array_equal(train_idx, expected_train)
 
@@ -312,5 +289,4 @@ def test_cpcv_pbo_decomposes_purge_and_embargo_counts() -> None:
 
     assert result["mean_purged_samples"] > 0.0
     assert result["mean_embargoed_samples"] > 0.0
-    # Both mean counts are strictly positive and distinct quantities
     assert result["mean_purged_samples"] != result["mean_embargoed_samples"]

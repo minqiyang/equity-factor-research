@@ -1,27 +1,3 @@
-"""Coverage census, readiness, power projection, and seal confirmation for M4.7 (plan section 5) and M4.8.
-
-Runs after the universe build and the terminal projection and before any
-factor computation. Refuses ``derived_artifact_stale`` before any metric when
-a derived input no longer matches the current manifest (S7). Writes the
-private ``census/census_detail_v2.json`` and ``census/asset_support.json``
-into the snapshot, the public count-only ``reports/m4_7_coverage_census_v2.{json,md}``,
-and the v2 confirmation of the seal record. Support v2 isolates a missing bar or
-an unevidenced disappearance to the affected asset and holding period; the v1
-census outputs and seal record stay unchanged as history. Every figure is ``DIAGNOSTIC_ONLY``; nothing here
-supports a ranking, selection, or profitability claim (R2, R10).
-
-Run as ``python -m research.m4_7_coverage_census --snapshot-id <ID>``.
-
-M4.8 (plan section 5) adds two subcommands. ``membership-census`` reads
-membership metadata and the private curation files only and fixes
-``coverage_start_pre``, ``D0_pre``, and gate G1. ``census-v3`` runs on a rule
-v2 snapshot after the universe build and takes the terminal summary and the
-per-segment access logs from the later stages; it writes the private detail and
-the count-only public ``reports/m4_8_coverage_census_v3.{json,md}``. Both
-refuse to publish a payload that holds a code, a name, or a private path
-(T-PUB-1).
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -120,11 +96,7 @@ FAILURE_CODES = {
 }
 
 
-# ---------------------------------------------------------------- pure pieces
-
-
 def power_projection(ic_month_supply: int) -> dict[str, Any]:
-    """Plan 5.5: projected MDE for the BY-first-rejection and single-test thresholds."""
     h6 = sum(1.0 / k for k in range(1, 7))
     alpha_eff = 0.05 / (6 * h6)
     z_eff = float(norm.ppf(1 - alpha_eff / 2) + norm.ppf(0.80))
@@ -145,7 +117,6 @@ def power_projection(ic_month_supply: int) -> dict[str, Any]:
 
 
 def post_join_warmup_estimate(s_mask: pd.DataFrame, bars: pd.DataFrame, ic_resets: tuple[int, ...]) -> dict[str, int]:
-    """Section 5.2: eligible asset-months per Family A factor whose signal row precedes ``first_bar + warmup_rows``."""
     first_bar = {pid: int(np.flatnonzero(bars[pid].to_numpy())[0]) for pid in bars.columns if bars[pid].any()}
     return {
         factor.factor_id: int(sum(
@@ -156,7 +127,6 @@ def post_join_warmup_estimate(s_mask: pd.DataFrame, bars: pd.DataFrame, ic_reset
 
 
 def prior_exposure_overlap(ic_month_dates: list[date]) -> dict[str, Any]:
-    """Section 5.2 exposure: the fraction of IC months inside each prior exposure window."""
     return {
         kind: {"window": f"{start}..{end}", "note": "the prior exposure covered 50 names",
                "fraction_of_ic_months": (sum(date.fromisoformat(start) <= d <= date.fromisoformat(end)
@@ -223,14 +193,12 @@ def derive_readiness(inputs: dict[str, Any], rule_version: str = SEAL_RULE_VERSI
 
 
 def in_band_month_ends(start: date | None, last: date | None) -> int:
-    """Month-ends from the in-band start through the last month-end, inclusive; 192 month-ends are 16 years."""
     if start is None or last is None or last < start:
         return 0
     return (last.year - start.year) * 12 + last.month - start.month + 1
 
 
 def tolerant_band(counts: list[int]) -> bool:
-    """The seal's tolerant rule over a fixed window: at most 3 isolated exceptions inside the hard band."""
     band, hard = holdout_partition.BAND, holdout_partition.HARD_BAND
     exceptions = [i for i, n in enumerate(counts) if not band[0] <= n <= band[1]]
     return (len(exceptions) <= holdout_partition.TOLERANCE_EXCEPTIONS
@@ -260,9 +228,6 @@ def volume_basis_diagnostic(ells: list[tuple[float, float | None]]) -> dict[str,
     return {"rows": int(len(values)), "rows_undefined_zero_median_turnover": len(ells) - len(defined),
             "median_ell": quartiles[1], "quartiles_ell": [quartiles[0], quartiles[2]],
             "rows_ratio_at_least_2": len(large), "share_ell_above_half_at_ratio_2": share, "a1_volume_half": verdict}
-
-
-# ---------------------------------------------------------------- census
 
 
 @dataclass
@@ -309,11 +274,6 @@ def run_census(
     seal_out: Path | str | None = None,
     code_commit: str | None = None,
 ) -> dict[str, Any]:
-    """Compute the census and write every output; return the public JSON, the detail, and the digests.
-
-    The v2 census derives coverage starts from counts, so it refuses on a
-    carried seal (``seal_window_recompute_forbidden``); census v3 serves rule v2.
-    """
     holdout_partition.refuse_carried_window_recompute(Path(snapshot_dir))
     snapshot = Snapshot.open(snapshot_dir)
     root = snapshot.root
@@ -460,7 +420,6 @@ def run_census(
 
 
 def _breadth_summary(breadth: list[dict[str, Any]]) -> dict[str, Any]:
-    """Minimum, median, and maximum evaluated names over the evaluation resets."""
     values = [row["evaluated"] for row in breadth]
     return {"min": min(values, default=0), "median": float(np.median(values)) if values else 0.0,
             "max": max(values, default=0)}
@@ -472,9 +431,6 @@ def _code_commit() -> str | None:
     except OSError:
         return None
     return result.stdout.strip() or None
-
-
-# ---------------------------------------------------------------- metric groups
 
 
 def _breadth(ctx: Context, table: pd.DataFrame, mask: pd.DataFrame, seal: dict[str, Any]) -> dict[str, Any]:
@@ -519,7 +475,6 @@ def _interval_rows(ctx: Context, row: dict[str, Any]) -> np.ndarray:
 
 
 def _unpriced(ctx: Context, mask: pd.DataFrame) -> tuple[dict[str, Any], dict[str, dict[str, int]]]:
-    """Section 5.2 ``eligible_unpriced_member_days`` with R-CENSUS-3 and R-CENSUS-9 counts."""
     window = ctx.window
     masters = {r["permanent_id"]: r for r in ctx.master.to_dict(orient="records") if r["permanent_id"]}
     settled = set(read_engine_events(ctx.snapshot.root)["permanent_id"])
@@ -769,7 +724,6 @@ def _history(ctx: Context) -> tuple[dict[str, int], int]:
 
 
 def _volume_ells(panels: dict[str, pd.DataFrame], checks: list[dict[str, Any]]) -> list[tuple[float, float | None]]:
-    """VP-1 input: per attributed split of ratio 1.25 or more, the 20-bar median dollar-turnover elasticity."""
     ells = []
     for check in checks:
         panel = panels.get(check["permanent_id"])
@@ -956,9 +910,6 @@ def _holdout_integrity(snapshot: Snapshot) -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------- M4.8 membership census and census v3 (plan 5)
-
-
 MEMBERSHIP_REPORT = "m4_8_membership_census"
 MEMBERSHIP_DETAIL = "membership_census_detail.json"
 CENSUS_V3_REPORT = "m4_8_coverage_census_v3"
@@ -1043,7 +994,6 @@ _ABSOLUTE_PATH = re.compile(r"(?<![\w.])/(?:Users|private|home|tmp|var|Volumes|m
 
 
 def known_codes(snapshot: Snapshot, private_paths: tuple[Path, ...] = ()) -> set[str]:
-    """Vendor member codes, requested codes, and every curated supplement code the snapshot or a private directory holds."""
     codes = set(membership_codes(snapshot.read_file("membership"))) | set(snapshot.manifest.get("requested_codes", []))
     for directory in (snapshot.root / "membership", *private_paths):
         if (Path(directory) / m4_8_membership.SUPPLEMENT_FILE).is_file():
@@ -1053,13 +1003,6 @@ def known_codes(snapshot: Snapshot, private_paths: tuple[Path, ...] = ()) -> set
 
 
 def public_leak_scan(text: str, snapshot: Snapshot, private_paths: tuple[Path, ...] = ()) -> list[str]:
-    """T-PUB-1: the codes, names, and private paths a public payload holds (an empty list passes).
-
-    ``<Code>.US`` forms always count; a bare code counts at three or more
-    characters as a whole token; a vendor name counts at six or more characters.
-    Codes include curated-only absent members; any absolute path under a user,
-    private, temporary, or volume root counts as a path.
-    """
     found = []
     for path in (snapshot.root, *private_paths):
         if str(path) in text:
@@ -1078,22 +1021,17 @@ def public_leak_scan(text: str, snapshot: Snapshot, private_paths: tuple[Path, .
     return sorted(set(found))
 
 
-# Plan 3.7 and 4.6: the approved public terminal schema (R11, M48A-A1-M02). Every public field is either a
-# declared scalar count or a map whose keys come from a declared vocabulary; a field, key, or bucket outside it
-# refuses. Stage E extends these declarations when it adds a published count.
 TERMINAL_SCALAR_COUNTS = frozenset({
     "residual_count", "in_scope_candidates", "curated", "accepted", "unresolved", "deferred_holdout",
     "outside_discovery_holding_windows", "claim_demand", "contingent_component_excluded",
 })
 TERMINAL_REASONS = frozenset({
-    # Carried M4.7 validation reasons (research/m4_7_terminal_evidence.py).
     "curation_unresolved", "reference_not_last_bar", "evidence_incomplete",
     "evidence_incomplete:contradictory_consideration_fields", "terminal_currency_unsupported",
     "known_at_after_reference", "settlement_lag_negative", "settlement_lag_exceeds_3_rows",
     "stock_consideration_lag_positive", "acquirer_bar_missing", "terminal_basis_ambiguous",
     "terminal_basis_ambiguous:corporate_action_evidence_missing", "terminal_return_unjustified",
     "terminal_return_below_minus_one", "holdout_terms_forbidden", "terminal_evidence_invalid",
-    # Registration v3 reasons (plan 3.2-3.5).
     "unresolved:terms_known_after_reference", "unresolved:payment_timing_unknown",
     "unresolved:payment_lag_exceeds_bound", "unresolved:election_terms_unstated", "unresolved:second_check_disagree",
     *(f"evidence_incomplete:{field}_missing" for field in (
@@ -1119,16 +1057,6 @@ TERMINAL_NESTED_MAPS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
 
 
 def aggregate_terminal_summary(summary: dict[str, Any]) -> dict[str, Any]:
-    """The public projection of a terminal summary under the approved schema (R11, M48A-A1-M02).
-
-    Each field must be a declared scalar count, a declared count map whose keys
-    lie in that map's vocabulary, or a declared nested count map. Values are
-    non-negative integers. Any other field (a raw vendor row, an individual
-    terminal row, a per-asset map), key, bucket, or value type refuses
-    ``terminal_summary_not_aggregate`` before any public or private write.
-    ``residual_count`` is required.
-    """
-
     def count(value: Any) -> bool:
         return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
@@ -1181,7 +1109,6 @@ def _rows_inside(interval: tuple[int, int], first: int, last: int) -> int:
 
 
 def membership_census(snapshot: Snapshot, curated: m4_8_membership.Curated) -> dict[str, Any]:
-    """Plan 5.1 ``membership-census``: coverage, anchors, changes, supplement counts, and gate G1 (metadata only)."""
     calendar = snapshot.calendar()
     retrieved = snapshot.components_retrieved()
     holdout_start, holdout_end = snapshot.holdout_start, snapshot.holdout_end
@@ -1316,7 +1243,6 @@ def run_membership_census(
     *,
     reports_dir: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Write the private detail and discrepancy file beside the curation files and the public counts."""
     snapshot = Snapshot.open(snapshot_dir)
     curated_dir = Path(curated_dir)
     result = membership_census(snapshot, m4_8_membership.read_curated(curated_dir))
@@ -1341,7 +1267,6 @@ def run_membership_census(
 
 
 def potentially_held(s_mask: np.ndarray, bars: np.ndarray, resets: list[int]) -> dict[int, np.ndarray]:
-    """Plan 4.6 ``P_r = S_mask(r - 1) ∪ {a in P_prev(r) : no close at r}``; ``P_prev`` is empty at the first reset."""
     held: dict[int, np.ndarray] = {}
     previous = np.zeros(bars.shape[1], dtype=bool)
     for r in resets:
@@ -1351,7 +1276,6 @@ def potentially_held(s_mask: np.ndarray, bars: np.ndarray, resets: list[int]) ->
 
 
 def halt_counts(held: dict[int, np.ndarray], bars: np.ndarray, horizons: dict[int, int]) -> dict[str, int]:
-    """Plan 5.2 halts from bar presence: untradeable execution cells and unmarked rows inside a bar run."""
     has_before = np.maximum.accumulate(bars, axis=0)
     has_after = np.maximum.accumulate(bars[::-1], axis=0)[::-1]
     inside_run = ~bars & np.vstack([np.zeros((1, bars.shape[1]), bool), has_before[:-1]]) & \
@@ -1367,7 +1291,6 @@ def halt_counts(held: dict[int, np.ndarray], bars: np.ndarray, horizons: dict[in
 
 def seal_carry_check(snapshot: Snapshot, build: dict[str, Any], segment_access_logs: dict[str, list[str]] | None,
                      repository_root: Path = REPOSITORY_ROOT) -> dict[str, Any]:
-    """R3-9: the carried window equals the seal v1 byte-derived window, the bound hashes verify, and no read crossed."""
     record = holdout_partition.read_seal_carry(snapshot.root)
     try:
         rebuilt = holdout_partition.build_seal_carry_record(
@@ -1405,8 +1328,6 @@ def _segment_metrics(
     segment: Segment, calendar: pd.DatetimeIndex, mask: pd.DataFrame, panels: dict[tuple[str, str], pd.DataFrame],
     intervals: pd.DataFrame, build: dict[str, Any], membership: dict[str, Any], support: pd.DataFrame,
 ) -> dict[str, Any]:
-    """Plan 5.2 per segment: member-days by cause (R3-2c, R3-3 with M-8), volume basis, IC supply, exposure, halts,
-    VP-1 (the volume half diagnostic on the segment's side panels), and VP-2."""
     first, last, side = segment.first_reset_row, segment.last_book_row, segment.side
     rows = np.arange(first, last + 1)
     unpriced_absent_refs = {r["supplement_id"] for r in membership["records"] if r.get("priced") is False}
@@ -1435,7 +1356,6 @@ def _segment_metrics(
         if resolution in ("resolved", "exact_duplicate_collapsed", "degenerate_interval"):
             continue
         if resolution in ("entry_missing_field", "entry_unparseable_date"):
-            # M-4: an entry left undated keeps the M4.7 worst-case charge over the whole segment.
             reasons["entry_unusable_upper_bound"] = reasons.get("entry_unusable_upper_bound", 0) + len(rows)
             refused += len(rows)
             continue
@@ -1460,7 +1380,6 @@ def _segment_metrics(
         refused += overlap
     for record in membership["records"]:
         if record["status"] == "identity_refused":
-            # M-5: a refused absent member stays out of the universe and its member-days are charged to R3-3.
             days = _rows_inside(_member_rows(calendar, record["start"], record["end"]), first, last)
             reasons["absent_member_identity_refused"] = reasons.get("absent_member_identity_refused", 0) + days
             refused += days
@@ -1518,14 +1437,6 @@ def run_census_v3(
     reports_dir: Path | str | None = None,
     repository_root: Path = REPOSITORY_ROOT,
 ) -> dict[str, Any]:
-    """Plan 5.1-5.3 census v3 on a rule v2 snapshot; returns the public JSON, the detail, and the digest.
-
-    ``terminal_summary`` carries the terminal and residual counts from the
-    two-pass validation (Stage E), at least ``residual_count``; only its
-    projection under the approved schema (``aggregate_terminal_summary``) reaches the public JSON;
-    ``segment_access_logs`` maps ``pre`` and ``post`` to the sides each
-    segment's run opened (Stage H runner logs).
-    """
     snapshot = Snapshot.open(snapshot_dir)
     if snapshot.partition_rule != holdout_partition.PARTITION_RULE_V2:
         raise SnapshotRefusal("census_v3_requires_rule_v2", snapshot.partition_rule)
@@ -1646,9 +1557,6 @@ def run_census_v3(
     return {"public": public, "detail": detail, "census_json_sha256": digest}
 
 
-# ---------------------------------------------------------------- report
-
-
 def render_markdown(public: dict[str, Any]) -> str:
     readiness = public["census_readiness"]
     identity = public["snapshot_identity"]
@@ -1736,7 +1644,6 @@ def render_markdown(public: dict[str, Any]) -> str:
 
 
 def _m48_main(argv: list[str]) -> int:
-    """``membership-census`` and ``census-v3`` subcommands (plan 5.1)."""
     parser = argparse.ArgumentParser(prog="python -m research.m4_7_coverage_census")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("membership-census", "census-v3"):

@@ -44,7 +44,7 @@ FRED_BLANK_TOKENS = frozenset({"", "."})
 
 
 class PublicDataRefusal(ValueError):
-    """A public file or an input derived from it fails a declared check."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -58,13 +58,6 @@ class CachedFile:
 
 @dataclass(frozen=True)
 class MonthlyPanel:
-    """Monthly values on a complete calendar-month index with typed missingness.
-
-    ``values`` holds floats with NaN where a value is missing; ``missing``
-    holds the reason code for each NaN cell and ``PRESENT`` elsewhere.
-    ``n_rows`` counts the data rows parsed from the file.
-    """
-
     values: pd.DataFrame
     missing: pd.DataFrame
     n_rows: int
@@ -83,13 +76,6 @@ def _sidecar(path: Path) -> Path:
 
 
 def fetch(url: str, path: Path) -> CachedFile:
-    """Return the cached copy of ``url`` at ``path``, downloading it once.
-
-    A sidecar JSON next to the file records the URL, the retrieval time (UTC),
-    and the SHA-256. A cached file whose bytes or URL disagree with its
-    sidecar refuses instead of being silently replaced.
-    """
-
     sidecar = _sidecar(path)
     if path.exists() and sidecar.exists():
         record = json.loads(sidecar.read_text(encoding="utf-8"))
@@ -287,8 +273,6 @@ def read_fred_csv(path: Path, *, series: list[str]) -> MonthlyPanel:
 
 
 def read_cluster_labels(path: Path) -> dict[str, str]:
-    """Map each JKP characteristic to its cluster from ``cluster_labels.csv``."""
-
     frame = pd.read_csv(path, dtype=str, keep_default_na=False)
     if list(frame.columns) != ["characteristic", "cluster"]:
         raise PublicDataRefusal(f"{path.name}: header {list(frame.columns)} differs")
@@ -312,8 +296,6 @@ def _column_number(reference: str) -> int:
 
 
 def read_xlsx_sheet(path: Path, sheet: str) -> list[list[str | None]]:
-    """Read one worksheet of an .xlsx file as rows of cell text (stdlib only)."""
-
     with zipfile.ZipFile(path) as archive:
         shared: list[str] = []
         if "xl/sharedStrings.xml" in archive.namelist():
@@ -349,16 +331,12 @@ def read_xlsx_sheet(path: Path, sheet: str) -> list[list[str | None]]:
 
 
 def publication_year(cite: str | None) -> int | None:
-    """Four-digit year inside the first pair of parentheses of a citation."""
-
     match = re.search(r"\(([^)]*)\)", cite or "")
     year = re.fullmatch(r"\s*(\d{4})\s*", match.group(1)) if match else None
     return int(year.group(1)) if year else None
 
 
 def read_publication_years(path: Path, *, sheet: str = "details") -> dict[str, int | None]:
-    """Map JKP ``abr_jkp`` to the publication year parsed from ``cite``."""
-
     rows = read_xlsx_sheet(path, sheet)
     header = rows[0]
     if "abr_jkp" not in header or "cite" not in header:
@@ -385,8 +363,6 @@ def manifest_entry(source_id: str, cached: CachedFile, *, rows: int,
 
 
 def write_manifest(path: Path, entries: list[dict[str, Any]], *, notes: dict[str, Any]) -> None:
-    """Write the public-data manifest: provenance and hashes, never data rows."""
-
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"schema_version": "m5_public_data_manifest_v1", **notes, "sources": entries}
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

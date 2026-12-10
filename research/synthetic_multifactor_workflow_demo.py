@@ -1,11 +1,3 @@
-"""Synthetic-only multi-factor workflow demo.
-
-This script demonstrates how the existing factor preprocessing, normalization,
-diagnostic, and combination helpers can fit together on deterministic synthetic
-factor panels. It does not use real market data, define portfolio construction,
-run a backtest, fetch data, or make a profitability claim.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -44,8 +36,6 @@ FACTOR_NAMES = (
 
 @dataclass(frozen=True)
 class SyntheticMultifactorWorkflowConfig:
-    """Configuration for the deterministic synthetic multi-factor workflow."""
-
     seed: int = 20260528
     asset_count: int = 12
     periods: int = 80
@@ -63,8 +53,6 @@ class SyntheticMultifactorWorkflowConfig:
 
 @dataclass(frozen=True)
 class SyntheticMultifactorWorkflowResult:
-    """Container for synthetic workflow outputs."""
-
     raw_factors: dict[str, pd.DataFrame]
     winsorized_factors: dict[str, pd.DataFrame]
     zscore_factors: dict[str, pd.DataFrame]
@@ -80,13 +68,6 @@ class SyntheticMultifactorWorkflowResult:
 def generate_synthetic_factor_panels(
     config: SyntheticMultifactorWorkflowConfig = SyntheticMultifactorWorkflowConfig(),
 ) -> dict[str, pd.DataFrame]:
-    """Generate deterministic synthetic factor panels.
-
-    The generated factors are simple numeric panels indexed by business dates
-    with assets as columns. They are intentionally synthetic and are not
-    calibrated to real equities or any live data source.
-    """
-
     _validate_config(config)
 
     rng = np.random.default_rng(config.seed)
@@ -119,8 +100,6 @@ def run_synthetic_multifactor_workflow_demo(
     report_path: Path = DEFAULT_REPORT_PATH,
     experiment_log_path: Path | None = None,
 ) -> SyntheticMultifactorWorkflowResult:
-    """Run the synthetic factor workflow and write a Markdown report."""
-
     experiment_log_path = resolve_experiment_log_path(
         report_path,
         default_report_path=DEFAULT_REPORT_PATH,
@@ -174,8 +153,6 @@ def write_workflow_experiment_log(
     config: SyntheticMultifactorWorkflowConfig,
     result: SyntheticMultifactorWorkflowResult,
 ) -> dict[str, object]:
-    """Write a deterministic JSON log for the synthetic factor workflow."""
-
     score_values = result.combined_score.stack(future_stack=True)
     return write_experiment_log(
         log_path=result.experiment_log_path,
@@ -235,8 +212,6 @@ def write_report(
     config: SyntheticMultifactorWorkflowConfig,
     result: SyntheticMultifactorWorkflowResult,
 ) -> None:
-    """Write a deterministic synthetic workflow report."""
-
     result.report_path.parent.mkdir(parents=True, exist_ok=True)
     date_index = result.combined_score.index
 
@@ -356,8 +331,6 @@ def main(
     report_path: Path = DEFAULT_REPORT_PATH,
     experiment_log_path: Path | None = None,
 ) -> None:
-    """Run the synthetic multi-factor workflow with default settings."""
-
     run_synthetic_multifactor_workflow_demo(
         report_path=report_path,
         experiment_log_path=experiment_log_path,

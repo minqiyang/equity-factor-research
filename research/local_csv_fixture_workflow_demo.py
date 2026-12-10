@@ -1,10 +1,3 @@
-"""Synthetic local CSV fixture workflow demo.
-
-This script exercises the committed local CSV fixture path end to end. It does
-not use real market data, fetch data, connect to a broker, place orders,
-support live trading, run a backtest, or make a profitability claim.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -71,8 +64,6 @@ SPLIT_NAMES = ("train", "validation", "test")
 
 @dataclass(frozen=True)
 class LocalCSVFixtureWorkflowConfig:
-    """Configuration for the committed synthetic local CSV fixture workflow."""
-
     price_fixture: str = DEFAULT_PRICE_FIXTURE
     benchmark_fixture: str = DEFAULT_BENCHMARK_FIXTURE
     ohlcv_fixture: str = DEFAULT_OHLCV_FIXTURE
@@ -104,8 +95,6 @@ class LocalCSVFixtureWorkflowConfig:
 
 @dataclass(frozen=True)
 class LocalCSVFixtureWorkflowResult:
-    """Container for local CSV fixture workflow outputs."""
-
     inventory_review: LocalCSVInventoryReview
     prices: pd.DataFrame
     benchmark_prices: pd.Series
@@ -160,8 +149,6 @@ def run_local_csv_fixture_workflow_demo(
     update_registry: bool = True,
     include_configured_case_summary: bool = False,
 ) -> LocalCSVFixtureWorkflowResult:
-    """Run the synthetic local CSV fixture workflow and optionally write outputs."""
-
     _validate_config(config)
     experiment_log_path = resolve_experiment_log_path(
         report_path,
@@ -478,8 +465,6 @@ def run_local_csv_fixture_workflow_demo(
 def build_synthetic_fixture_inventory(
     config: LocalCSVFixtureWorkflowConfig,
 ) -> tuple[dict[str, object], ...]:
-    """Build metadata-only inventory declarations for committed fixtures."""
-
     return (
         _fixture_inventory_item(
             input_name="adjusted_close_prices",
@@ -508,8 +493,6 @@ def summarize_liquidity_eligibility(
     adv_eligibility: pd.DataFrame,
     dollar_volume_eligibility: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Summarize synthetic liquidity eligibility counts by decision date."""
-
     if not adv_eligibility.index.equals(dollar_volume_eligibility.index):
         raise ValueError("liquidity eligibility masks must have identical indexes")
     if not adv_eligibility.columns.equals(dollar_volume_eligibility.columns):
@@ -576,8 +559,6 @@ def summarize_split_diagnostics(
     label_availability: pd.DataFrame,
     factor_name: str,
 ) -> pd.DataFrame:
-    """Build per-split diagnostic coverage for the local CSV fixture workflow."""
-
     rows = []
     for split_name in SPLIT_NAMES:
         factor = factor_by_split[split_name]
@@ -684,8 +665,6 @@ def summarize_configured_fixture_cases(
     *,
     split_names: tuple[str, ...] = SPLIT_NAMES,
 ) -> pd.DataFrame:
-    """Build deterministic all-case, all-split rows for future fixture reports."""
-
     rows = []
     for case in configured_cases:
         case_id = str(case["case_id"])
@@ -768,8 +747,6 @@ def summarize_default_configured_fixture_cases(
     alpha_012_quantile_spread_by_split: dict[str, pd.DataFrame],
     label_availability: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Build the opt-in configured-case summary for fixture report/log output."""
-
     alpha_012_split_summary = summarize_split_diagnostics(
         factor_by_split=alpha_012_factor_by_split,
         forward_returns_by_split=forward_returns_by_split,
@@ -802,8 +779,6 @@ def write_workflow_experiment_log(
     config: LocalCSVFixtureWorkflowConfig,
     result: LocalCSVFixtureWorkflowResult,
 ) -> dict[str, object]:
-    """Write a deterministic JSON log for the local CSV fixture workflow."""
-
     return write_experiment_log(
         log_path=result.experiment_log_path,
         experiment_id="local-csv-fixture-workflow-demo",
@@ -1116,8 +1091,6 @@ def write_report(
     config: LocalCSVFixtureWorkflowConfig,
     result: LocalCSVFixtureWorkflowResult,
 ) -> None:
-    """Write a deterministic Markdown report for the local CSV fixture workflow."""
-
     result.report_path.parent.mkdir(parents=True, exist_ok=True)
 
     content = f"""# Local CSV Fixture Workflow Demo
@@ -1820,8 +1793,6 @@ def main(
     update_registry: bool = True,
     include_configured_case_summary: bool = False,
 ) -> None:
-    """Run the default synthetic local CSV fixture workflow."""
-
     run_local_csv_fixture_workflow_demo(
         report_path=report_path,
         experiment_log_path=experiment_log_path,

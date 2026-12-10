@@ -1,26 +1,15 @@
-"""Tilt: how the tilted book is built from the index at one rebalance (an illustration, not data).
-
-Synthetic: 24 names, index weight b_i = 21 / (i + 3) percent (the top of an index, largest first), synthetic
-scores c in [-1, 1], chosen so that the tilted weights sum to the index weights (net -0.03 point). Rule from the
-trial file: w = b x (1 + 0.5 c), then |w - b| <= 1 point per stock.
-
-Marks: a faint bar for b; an ink cap at w on every name (above the bar for an up-tilt, across it for a down-tilt).
-Where the cap binds, a 1 px mute outline shows the band b +/- 1 point, the ink cap sits on its edge, and a dashed
-box from that edge to the raw value b x (1 + 0.5 c) shows the part of the tilt that the cap refused. No stem joins
-b and w, so no mark reads as an error bar. Accent: the four bands, the bracket, and its label only.
-"""
 import bm
 from art import (DASH_LEADER, DASH_OPEN, MARGIN, SIZE_LABEL, SIZE_NOTE, SW_EMPH, SW_HAIR, Doc,
                  illustration_tag)
 
 W, H = 1200, 368
-N = 24                             # names
-S = (W - 2 * MARGIN) / N           # slot pitch: 46, so the axis runs from x = 48 to x = 1152
-BASE = 272                         # baseline y
-PT = 26                            # px per percentage point
-BW, TW = 12, 24                    # bar width; cap, band, and refused-box width
-CAP = 1.0                          # points
-FOOT = BASE + 48                   # footer baseline
+N = 24
+S = (W - 2 * MARGIN) / N
+BASE = 272
+PT = 26
+BW, TW = 12, 24
+CAP = 1.0
+FOOT = BASE + 48
 C = (0.5, -0.6, 0.9, -0.9, 0.4, -0.2, -0.4, 0.7, -0.3, 0.9, -0.7, 0.4,
      0.4, -0.5, -0.5, 0.4, -0.8, 0.4, -0.5, 0.5, -0.6, 0.6, -0.5, -0.7)
 FORMULA = "w = b × (1 + 0.5 c)   |w − b| ≤ 1 point   tracking error ≤ 2% a year"
@@ -45,7 +34,6 @@ def weights():
 
 
 def label(d: Doc, text: str, x: float, target_y: float, cls: str) -> None:
-    """A label about 40 px above its target, with a leader of about 20 px that stops 5 px short of the mark."""
     base = round((target_y - 36) / 8) * 8
     d.text(text, x - 4, base, SIZE_LABEL, cls)
     d.line(x, base + 8, x, target_y - 5, "mute", SW_HAIR, DASH_LEADER)
@@ -56,15 +44,14 @@ def build():
     rows = weights()
     for i, (b, raw, w, binds) in enumerate(rows):
         x = xc(i)
-        d.rect(x - BW / 2, y(b), BW, b * PT, "faint")                       # index weight b
+        d.rect(x - BW / 2, y(b), BW, b * PT, "faint")
         if binds:
             d.rect(x - TW / 2, y(b + CAP), TW, 2 * CAP * PT, "s-mute", extra=f'stroke-width="{SW_HAIR}"')
-            top, bot = sorted((y(raw), y(w)))                                     # refused part of the tilt
+            top, bot = sorted((y(raw), y(w)))
             d.rect(x - TW / 2, top, TW, bot - top, "s-mute", extra=f'stroke-width="{SW_HAIR}" {DASH_OPEN}')
-        d.line(x - TW / 2, y(w), x + TW / 2, y(w), "ink", SW_EMPH)                 # tilted weight w
+        d.line(x - TW / 2, y(w), x + TW / 2, y(w), "ink", SW_EMPH)
     d.line(MARGIN, BASE + 0.5, W - MARGIN, BASE + 0.5, "mute", SW_HAIR)
 
-    # the cap: a dimension bracket from b to b + 1 point on the largest name
     b0 = rows[0][0]
     ax = xc(0) + TW / 2 + 8
     d.line(ax, y(b0), ax, y(b0 + CAP), "accent", SW_HAIR)
@@ -83,7 +70,6 @@ def build():
 
 
 def check() -> None:
-    """Print the facts a reviewer needs: net tilt, smallest move, binding names, label boxes."""
     rows = weights()
     net = sum(w for _, _, w, _ in rows) - sum(b for b, _, _, _ in rows)
     small = min(abs(w - b) * PT for b, _, w, _ in rows)

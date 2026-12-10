@@ -1,10 +1,3 @@
-"""Walk-forward non-linear machine learning factor combination models.
-
-This module provides strictly causal, zero-lookahead machine learning factor
-combinations (Random Forest, Gradient Boosting, HistGradientBoosting, Ridge)
-that learn non-linear mappings from classical alpha features to forward returns.
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -154,7 +147,6 @@ def walk_forward_ml_factor_composite(
         if t_pos < horizon_rows:
             continue
 
-        # Find historical rebalance dates whose forward return window closed by t
         past_dates = [
             d for d in ordered_rebalances
             if d < t_ts and panel_index.get_loc(pd.Timestamp(d)) + horizon_rows <= t_pos
@@ -166,13 +158,11 @@ def walk_forward_ml_factor_composite(
         if training_window is not None and training_window > 0:
             past_dates = past_dates[-training_window:]
 
-        # Build training set (X_train, y_train) from past closed dates
         x_train_list: list[np.ndarray] = []
         y_train_list: list[float] = []
 
         for past_date in past_dates:
             p_ts = pd.Timestamp(past_date)
-            # Stack factor values for all assets on past_date: shape (n_assets, n_factors)
             feat_matrix = np.column_stack([p.loc[p_ts].to_numpy(dtype=float) for p in feature_panels])
             targets = forward_returns.loc[p_ts].to_numpy(dtype=float)
 
@@ -198,7 +188,6 @@ def walk_forward_ml_factor_composite(
         )
         model.fit(x_train, y_train)
 
-        # Extract feature importances
         if hasattr(model, "feature_importances_"):
             importance_records[t_ts] = np.array(model.feature_importances_, dtype=float)
         elif hasattr(model, "coef_"):
@@ -211,7 +200,6 @@ def walk_forward_ml_factor_composite(
             )
             importance_records[t_ts] = np.maximum(perm.importances_mean, 0.0)
 
-        # Predict on current date t
         feat_t = np.column_stack([p.loc[t_ts].to_numpy(dtype=float) for p in feature_panels])
         valid_t = np.all(np.isfinite(feat_t), axis=1)
 
@@ -220,7 +208,6 @@ def walk_forward_ml_factor_composite(
             raw_pred = model.predict(feat_t[valid_t])
             pred_t[valid_t] = raw_pred
 
-        # Cross-sectionally standardize predictions to z-scores
         finite_mask = np.isfinite(pred_t)
         if np.sum(finite_mask) >= 2:
             vals = pred_t[finite_mask]
@@ -230,7 +217,6 @@ def walk_forward_ml_factor_composite(
             else:
                 pred_t[finite_mask] = 0.0
 
-        # Assign and hold on [t, next_t)
         next_t = ordered_rebalances[pos + 1] if pos + 1 < len(ordered_rebalances) else None
         if next_t is None:
             active_dates = panel_index[panel_index >= t_ts]

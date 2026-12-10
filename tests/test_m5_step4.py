@@ -1,10 +1,3 @@
-"""Milestone 5 step 4 (amendment 4 revision 2): the required tests on synthetic fixtures.
-
-Every fixture is synthetic (``tests/m5_step4_support.py`` and the rule v2
-snapshot harness of ``tests/m4_8_integration_support.py``). No test reads a
-private snapshot row or opens a network connection.
-"""
-
 from __future__ import annotations
 
 import dataclasses
@@ -80,14 +73,11 @@ def _metric(sharpe, drawdown):
 
 
 def _grid(sharpe=1.0, drawdown=0.1, override=None):
-    """Metrics per cost case and segment; ``override`` maps (case, segment) to a metric dict."""
     grid = {case: {seg: _metric(sharpe, drawdown) for seg in s4.SEGMENTS} for case in s4.CASES}
     for (case, seg), value in (override or {}).items():
         grid[case][seg] = value
     return grid
 
-
-# ---------------------------------------------------------------- future perturbation (required test 1)
 
 def _perturb(paths: dict[str, pd.DataFrame], rows: slice, seed: int = 1) -> dict[str, pd.DataFrame]:
     rng = np.random.default_rng(seed)
@@ -100,10 +90,9 @@ def _perturb(paths: dict[str, pd.DataFrame], rows: slice, seed: int = 1) -> dict
 
 
 def test_future_perturbation_signals_leave_each_sleeve_target_unchanged():
-    """For all six signals: prices, volume, or membership changed after row r - 1 leave the target at r unchanged."""
     paths = fx.vendor_paths()
     base_seg = fx.prepared(paths)["pre"]
-    r = int(base_seg.schedule.evaluation_resets[6])                    # pre rows equal full-calendar rows
+    r = int(base_seg.schedule.evaluation_resets[6])
     member = fx.intervals()
     member.loc[5, ["end_date", "end_known_at"]] = fx.CAL[r + 3]
     perturbed_seg = fx.prepared(_perturb(paths, slice(r, None)), member)["pre"]
@@ -111,7 +100,7 @@ def test_future_perturbation_signals_leave_each_sleeve_target_unchanged():
     for signal_id in s4.FAMILY_A_IDS:
         before, after = s4.book_signal(base_seg, signal_id), s4.book_signal(perturbed_seg, signal_id)
         np.testing.assert_array_equal(before.iloc[r - 1].to_numpy(), after.iloc[r - 1].to_numpy())
-        assert not before.iloc[r:].equals(after.iloc[r:]), signal_id          # the perturbation reaches the signal
+        assert not before.iloc[r:].equals(after.iloc[r:]), signal_id
         held = []
         for seg, signal in ((base_seg, before), (perturbed_seg, after)):
             result = runner.run_book("long_only", seg.prices, signal, seg.calendar, (seg.schedule.d0 - 1, r + 1),
@@ -129,7 +118,6 @@ def _layer_weights(paths):
 
 
 def test_future_perturbation_whole_chain_class_weights_use_data_through_t_minus_2():
-    """Prices after the last trading day of t-2 leave month t's sigma and R0, rule R1, R2 weights unchanged."""
     paths = fx.vendor_paths()
     t = pd.Period("2012-03", freq="M")
     last_t2 = fx.CAL[fx.CAL.to_period("M") == t - 2][-1]
@@ -158,8 +146,6 @@ def test_future_perturbation_public_multipliers_after_month_t_leave_weights_unch
         pd.testing.assert_frame_equal(before[rule].loc[:months[5]], after[rule].loc[:months[5]])
     assert not before["R2"].loc[months[6]:].equals(after["R2"].loc[months[6]:])
 
-
-# ---------------------------------------------------------------- R4 events and affected weights (2, 3)
 
 def test_r4_events_settle_held_stops_at_minus_one_and_last_close_at_zero(chain):
     pre = chain["segments"]["pre"]
@@ -196,7 +182,7 @@ def test_affected_event_weights_use_drifted_sleeve_shares():
     calendar = pd.bdate_range("2020-01-01", "2020-03-31")
     month = pd.Period("2020-02", freq="M")
     flat = pd.Series(1.0, index=calendar)
-    grown = flat.where(calendar <= pd.Timestamp("2020-01-31"), 1.2)          # +20 percent after the t-1 close
+    grown = flat.where(calendar <= pd.Timestamp("2020-01-31"), 1.2)
     equity = {"A": grown, "B": flat, "C": flat}
     weights = pd.DataFrame({"A": [0.5], "B": [0.25], "C": [0.25]}, index=pd.PeriodIndex([month]))
     x_day, y_day, z_day = pd.Timestamp("2020-02-14"), pd.Timestamp("2020-02-20"), pd.Timestamp("2020-03-10")
@@ -206,7 +192,7 @@ def test_affected_event_weights_use_drifted_sleeve_shares():
     out = s4.rule_event_summary(sleeve_events, equity, weights, calendar, {"Y"})
     x_weight = 0.6 / 1.1 * 0.1 + 0.25 / 1.1 * 0.2
     y_weight = 0.25 / 1.1 * 0.3
-    assert out["unique_events"] == 2 and out["incidences"] == 3          # Z lies outside the class-layer months
+    assert out["unique_events"] == 2 and out["incidences"] == 3
     assert out["weight_sum"] == pytest.approx(x_weight + y_weight, abs=1e-15)
     assert out["weight_max"] == pytest.approx(x_weight, abs=1e-15) and x_weight == pytest.approx(0.1)
     assert out["seal_gap_events"] == 1 and out["seal_gap_weight_sum"] == pytest.approx(y_weight)
@@ -220,8 +206,6 @@ def test_affected_event_weights_use_drifted_sleeve_shares():
     assert table["all"] == {"count": 2, "weight_sum": pytest.approx(0.6), "weight_max": 0.5}
     assert table["seal_gap"]["count"] == 1 and table["outside_comparison_months"]["count"] == 1
 
-
-# ---------------------------------------------------------------- snapshot binding (4, 14, 15)
 
 def test_terminal_free_loader_reads_nothing_under_terminal(snapshot, monkeypatch):
     assert not (snapshot / "terminal").exists()
@@ -277,7 +261,7 @@ def test_seal_and_pins_panel_hash_discovery_inputs_and_seal_window(snapshot, tmp
         s4.bind_step4(snapshot, **{**args, "discovery_inputs": "0" * 64})
     assert stop.value.reason == "derived_artifact_stale" and stop.value.detail == "discovery_inputs"
     assert s4.SEAL_WINDOW == ("2019-07-31", "2020-07-31")
-    s4.bind_step4(snapshot, **args)                                   # the carried window equals the declared one
+    s4.bind_step4(snapshot, **args)
     with pytest.raises(runner.RunnerStop) as stop:
         s4.bind_step4(snapshot, **args, seal_window=("2019-08-01", "2020-07-31"))
     assert stop.value.reason == "holdout_overlap_refused"
@@ -307,8 +291,6 @@ def test_no_snapshot_write(snapshot):
     assert _tree(snapshot) == before
 
 
-# ---------------------------------------------------------------- fragility (5)
-
 def _rows(margins, key_segment="pre"):
     return [{"segment": key_segment, "cost_case": "primary", "metric": f"m{i}", "margin": m} for i, m in enumerate(margins)]
 
@@ -329,7 +311,7 @@ def test_fragility_labels_sign_and_outcome_changes(chain):
     tiny_other = _run({"S4.R1": 0.01, "S4.R2": -0.02}, [0.1] * 7 + [-5e-13], [-0.1] * 8, [0.2] * 8)
     assert not s4.fragility(tiny, tiny_other)["fragile"]
     r20_flip = _run({"S4.R1": 0.01, "S4.R2": -0.02}, [0.1] * 8, [-0.1] * 8, [-0.2] * 8)
-    assert not s4.fragility(same, r20_flip)["fragile"]                   # R2 against R0 counts only under R0
+    assert not s4.fragility(same, r20_flip)["fragile"]
     same_r0 = _run({"S4.R1": 0.01, "S4.R2": -0.02}, [0.1] * 8, [-0.1] * 8, [0.2] * 8, baseline="R0")
     r20_flip_r0 = _run({"S4.R1": 0.01, "S4.R2": -0.02}, [0.1] * 8, [-0.1] * 8, [-0.2] * 8, baseline="R0")
     assert s4.fragility(same_r0, r20_flip_r0)["fragile"]
@@ -339,8 +321,6 @@ def test_fragility_labels_sign_and_outcome_changes(chain):
     assert not re.search(r"pvalue|qvalue|ci95|hac_statistic", rerun)
     assert set(chain["doc"]["s4_tests"]) == {"S4.R1", "S4.R2"}
 
-
-# ---------------------------------------------------------------- long-only Sharpe (6)
 
 def _exact(mean: float, sd: float, n: int = 24, seed: int = 0) -> pd.Series:
     z = np.random.default_rng(seed).standard_normal(n)
@@ -377,8 +357,6 @@ def test_long_only_sharpe_public_counterpart_keeps_v1_sharpe(chain):
         s4.sharpe_long_only(net, public.rf))
 
 
-# ---------------------------------------------------------------- class layer (7, 8, 9, 10)
-
 def test_drift_turnover_matches_hand_calculation(chain):
     months = pd.period_range("2015-01", periods=2, freq="M")
     weights = pd.DataFrame({"A": [0.5, 0.6], "B": [0.5, 0.4]}, index=months)
@@ -404,7 +382,7 @@ def test_monthly_compounding_windows_first_reset_cost_and_partial_month():
     seg = _fake_segment(calendar, calendar, "2020-01-31")
     daily = pd.Series(np.random.default_rng(2).normal(0, 0.01, len(calendar)), index=calendar)
     monthly = s4.compound_monthly(daily, s4.month_labels(seg))
-    assert list(monthly.index.astype(str)) == ["2020-02", "2020-03"]              # April is partial
+    assert list(monthly.index.astype(str)) == ["2020-02", "2020-03"]
     feb = daily.loc["2020-01-31":"2020-02-28"]
     mar = daily.loc["2020-03-02":"2020-03-31"]
     assert monthly.iloc[0] == pytest.approx((1 + feb).prod() - 1)
@@ -412,7 +390,7 @@ def test_monthly_compounding_windows_first_reset_cost_and_partial_month():
     longer = pd.bdate_range("2020-01-01", "2020-05-29")
     kept = s4.month_labels(_fake_segment(calendar[:calendar.get_loc(pd.Timestamp("2020-03-31")) + 1], longer,
                                          "2020-01-31"))
-    assert sorted(set(kept.astype(str))) == ["2020-02", "2020-03"]              # March complete: a later row exists
+    assert sorted(set(kept.astype(str))) == ["2020-02", "2020-03"]
 
 
 def test_monthly_compounding_benchmarks_use_the_sleeve_rows(chain):
@@ -424,8 +402,8 @@ def test_monthly_compounding_benchmarks_use_the_sleeve_rows(chain):
     sleeve = out["books"]["sleeves"][("MOM_12_1", "primary")]
     assert out["monthly"]["primary"]["MOM_12_1"].iloc[0] == pytest.approx(
         (1 + sleeve.returns.loc[seg.calendar[first]:cut]).prod() - 1)
-    assert sleeve.returns.loc[seg.calendar[first]] < 0                    # the initial purchase cost
-    assert str(out["sleeve_months"][-1]) == "2016-11"                     # December 2016 is partial
+    assert sleeve.returns.loc[seg.calendar[first]] < 0
+    assert str(out["sleeve_months"][-1]) == "2016-11"
 
 
 def test_own_sigma_window_undefined_start_and_zero_refusal(chain):
@@ -445,7 +423,6 @@ def test_own_sigma_window_undefined_start_and_zero_refusal(chain):
     exact_126 = s4.own_sigma(daily, pd.PeriodIndex([t]), through.index[-127])
     exact_125 = s4.own_sigma(daily, pd.PeriodIndex([t]), through.index[-126])
     assert np.isfinite(exact_126[t]) and np.isnan(exact_125[t])
-    # The equal-weight benchmark is no sigma input.
     seg = chain["segments"]["pre"]
     run = chain["result"]["runs"]["primary"]["seg"]["pre"]
     books = dict(run["books"])
@@ -456,7 +433,6 @@ def test_own_sigma_window_undefined_start_and_zero_refusal(chain):
         for rule in s4.RULES:
             pd.testing.assert_frame_equal(changed["layer"][case]["weights"][rule], run["layer"][case]["weights"][rule])
     assert not changed["ew"].equals(run["ew"])
-    # The class layer starts at the first month with a full window for every sleeve; a zero sigma refuses.
     sleeve_months = pd.period_range("2015-01", "2015-12", freq="M")
     sig = pd.DataFrame(0.01, index=sleeve_months, columns=list(s4.FAMILY_A_IDS))
     sig.loc[:"2015-04"] = np.nan
@@ -504,8 +480,6 @@ def test_empty_sleeve_refuses(chain):
         s4.run_books(empty, -1.0)
     assert stop.value.reason == "empty_sleeve_target"
 
-
-# ---------------------------------------------------------------- halts and missingness (11, 12)
 
 def _tiny_book(close: pd.DataFrame):
     calendar = close.index
@@ -581,7 +555,7 @@ def test_unpriced_accounting_signal_exclusions_and_halts_split_by_exit_class():
     columns = pd.Index(["P1", "P2", "P9"])
     mask = pd.DataFrame(True, index=calendar, columns=columns)
     signal = pd.DataFrame(1.0, index=calendar, columns=columns)
-    signal.iloc[24, :] = np.nan                                  # signal row of the reset at row 25
+    signal.iloc[24, :] = np.nan
     seg = SimpleNamespace(schedule=SimpleNamespace(evaluation_resets=np.array([25, 40]), evaluation_mask=mask),
                           signals={"MOM_12_1": signal}, prices=pd.DataFrame(columns=columns), offset=0,
                           calendar=calendar)
@@ -594,8 +568,6 @@ def test_unpriced_accounting_signal_exclusions_and_halts_split_by_exit_class():
     assert halts["unmarked_halt_rows"] == 2
     assert halts["by_exit_class"] == {"delisting_candidate": 1, "unknown": 1}
 
-
-# ---------------------------------------------------------------- windows, decisions, survival (16-19)
 
 def test_comparison_window_ends_at_public_last_month(chain):
     tables = chain["result"]["runs"]["primary"]["tables"]
@@ -662,8 +634,6 @@ def test_transmission_ratio_and_correlation():
         s4._transmission(active, jkp.iloc[:2].reindex(months))
 
 
-# ---------------------------------------------------------------- family, costs, pins (20-22)
-
 def test_s4_family_is_by_with_480_slots(chain):
     pvalues = pd.Series({"S4.R1": 0.001, "S4.R2": 0.2})
     pd.testing.assert_series_equal(s4.s4_family(pvalues), adjust_pvalues(pvalues, method="by", family_size=480))
@@ -715,8 +685,6 @@ def test_trial_file_pins_refuse_a_changed_pin(tmp_path, monkeypatch):
             s4.run(REPO_ROOT, tmp_path / "absent", {"commit": "x", "tracked_changes": False})
         monkeypatch.undo()
 
-
-# ---------------------------------------------------------------- R11: aggregates only
 
 FORBIDDEN = (re.compile(r"\b[A-Z][A-Z0-9-]*\.US\b"), re.compile(r"/Users/|/private/|/home/|private_data|/tmp/"))
 

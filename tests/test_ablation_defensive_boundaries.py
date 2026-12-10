@@ -1,4 +1,3 @@
-"""New synthetic adversarial checks; baseline expectations are not weakened."""
 from fractions import Fraction
 
 import numpy as np

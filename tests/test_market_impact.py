@@ -1,5 +1,3 @@
-"""Independent cost, causal liquidity, and self-financing execution oracles."""
-
 from dataclasses import replace
 
 import numpy as np
@@ -436,7 +434,6 @@ def test_massive_trade_throttled_and_boolean_trade_refused():
 def test_all_buy_cash_and_cost_reconciliation(
     mode, commission_bps, fixed_bps, eta, sigma
 ):
-    """M45-R1: every asset is bought, so the selection can alias its source."""
     model = SquareRootImpactModel(
         min_adv=1,
         eta=eta,
@@ -450,7 +447,6 @@ def test_all_buy_cash_and_cost_reconciliation(
     )
 
     def costs(total_buys):
-        # Two equal fills, each with $1,000 ADV and the declared daily sigma.
         return total_buys * (
             fixed_bps / 10000 + eta * sigma * np.sqrt(total_buys / 2 / 1000)
         )
@@ -515,7 +511,6 @@ def test_all_buy_funding_after_binding_participation_policy(mode):
 @pytest.mark.parametrize(
     "equity,discrepancy,reconciles",
     [
-        # About $1B: a few units in the last place are rounding, not accounting.
         (float(2**30), 2.0**-19, True),
         (float(2**30), -(2.0**-19), True),
         # Above the 1e-12 relative bound at about $1B.
@@ -539,7 +534,6 @@ def test_post_trade_reconciliation_refuses_nonfinite_balance(balance):
 
 @pytest.mark.parametrize("discrepancy", [2.0**-19, -(2.0**-19), 2.0**-20, 0.0])
 def test_large_book_rounding_reconciles_after_execution(discrepancy):
-    """The $1B capacity endpoint no longer refuses a rounding-scale gap."""
     equity = float(2**30)
     result = step(target=None, cash=equity + discrepancy, equity=equity)
     assert result.cash + result.position_values.sum() == pytest.approx(

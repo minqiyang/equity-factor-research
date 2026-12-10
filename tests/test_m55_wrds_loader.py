@@ -1,8 +1,3 @@
-"""Synthetic tests for the Milestone 5.5 WRDS loader (card m55-loader).
-
-Every table is generated here; no test reads the WRDS folder or opens a network connection.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -27,16 +22,16 @@ from research.m55_index_tilt import TiltInputs, check_disappearances, check_inpu
 DAYS = pd.bdate_range("1992-12-01", "2021-06-30")
 CAL = DAYS[~((DAYS >= w.SEAL_START) & (DAYS <= w.SEAL_END))]
 VINTAGE = CAL[-1]
-A, B, C, D, E, F, G, SPY = 900001, 900002, 900003, 900004, 900005, 900006, 900007, 900099   # outside CRSP
+A, B, C, D, E, F, G, SPY = 900001, 900002, 900003, 900004, 900005, 900006, 900007, 900099
 FIRST = pd.Timestamp("1993-01-04")
-SPLIT = pd.Timestamp("2018-03-01")                # A: 2-for-1
-B_END = pd.Timestamp("2018-05-15")                # B leaves the index and keeps trading
+SPLIT = pd.Timestamp("2018-03-01")
+B_END = pd.Timestamp("2018-05-15")
 LAST = {C: pd.Timestamp("2018-09-14"), D: pd.Timestamp("2018-10-15"), E: pd.Timestamp("2018-11-15"),
-        G: pd.Timestamp("2018-12-14")}            # delisting rows
+        G: pd.Timestamp("2018-12-14")}
 Y_RETURN = {C: 0.05, D: np.nan, E: -1.0, G: -0.02}
 DELISTS = {C: ("MER", "UNAV", "CASH"), D: ("GDR", "BKPY", "UNAV"), E: ("GLI", "UNAV", "PRCF"),
            G: ("MER", "UNAV", "STK")}
-NT_DAY, GAP_NEXT = pd.Timestamp("2018-02-06"), pd.Timestamp("2018-02-07")   # F: no price, then a 2-day return
+NT_DAY, GAP_NEXT = pd.Timestamp("2018-02-06"), pd.Timestamp("2018-02-07")
 BREAK_DAY = pd.Timestamp("2018-04-10")            # F: a price without a return (CIZ GP)
 MEMBERS = (A, B, C, D, E, F, G)
 
@@ -53,7 +48,7 @@ def daily_rows(permno: int, rng: np.random.Generator) -> pd.DataFrame:
     table = pd.DataFrame({"permno": permno, "dlycaldt": dates, "dlyret": ret, "dlyprc": prc, "dlydelflg": "N",
                           "dlycumfacpr": 1.0, "dlycumfacshr": 1.0, "dlyfacprc": 1.0, "shrout": 1000,
                           "dlyvol": 100.0, "primaryexch": "N", "dlyprcflg": "TR"})
-    table.loc[table.index[1::50], "dlyprcflg"] = "BA"   # a bid-ask average now and then
+    table.loc[table.index[1::50], "dlyprcflg"] = "BA"
     if permno == B:
         table["primaryexch"] = "Q"
     table["dlyprevdt"] = table["dlycaldt"].shift(1)
@@ -140,13 +135,11 @@ def edit(frames: dict[str, pd.DataFrame], stem: str, table: pd.DataFrame) -> dic
     return {**frames, stem: table}
 
 
-# Loading and the tracked manifest ---------------------------------------------------------
-
 def write_world(root: Path, frames: dict[str, pd.DataFrame]) -> None:
     files = {}
     for stem, table in frames.items():
         parts = {f"{stem}.parquet": table}
-        if stem == "crsp_dsf_v2":       # a by-year table: two parts and an empty one
+        if stem == "crsp_dsf_v2":
             early = table["dlycaldt"] < SPLIT
             parts = {f"{stem}/early.parquet": table[early], f"{stem}/late.parquet": table[~early]}
             files[f"{stem}/nulldate.parquet"] = {"rows": 0, "sha256": None, "query": "select 0", "code": "c"}
@@ -225,8 +218,6 @@ def test_write_manifest_has_hashes_and_no_identifier_query_or_path(world_dir: Pa
     assert out["script_code_sha256"] == "a" * 64 and out["units"]["shrout"] == "thousands of shares"
 
 
-# D3 price path ----------------------------------------------------------------------------
-
 def path_rows(rows: list[tuple]) -> pd.DataFrame:
     table = pd.DataFrame(rows, columns=["permno", "date", "prc", "dlyret", "dlyprevdt", "dlydelflg"])
     table["date"] = pd.to_datetime(table["date"])
@@ -236,19 +227,19 @@ def path_rows(rows: list[tuple]) -> pd.DataFrame:
 
 def test_price_path_across_a_gap_a_break_and_the_seal() -> None:
     rows = path_rows([
-        (1, "2018-01-02", 10.0, np.nan, None, "N"),          # anchor
+        (1, "2018-01-02", 10.0, np.nan, None, "N"),
         (1, "2018-01-03", 11.0, 0.10, "2018-01-02", "N"),
-        (1, "2018-01-04", np.nan, np.nan, "2018-01-03", "N"),  # no trade
-        (1, "2018-01-05", 13.2, 0.20, "2018-01-03", "N"),     # a two-day return from the last price
-        (1, "2018-01-08", 14.0, np.nan, "2018-01-05", "N"),   # a price without a return
-        (1, "2018-01-09", 15.4, 0.10, "2018-01-08", "N"),     # spans from the row without a return
-        (1, "2020-08-03", 30.0, 0.50, "2020-07-31", "N"),     # first row after the seal: a new anchor
+        (1, "2018-01-04", np.nan, np.nan, "2018-01-03", "N"),
+        (1, "2018-01-05", 13.2, 0.20, "2018-01-03", "N"),
+        (1, "2018-01-08", 14.0, np.nan, "2018-01-05", "N"),
+        (1, "2018-01-09", 15.4, 0.10, "2018-01-08", "N"),
+        (1, "2020-08-03", 30.0, 0.50, "2020-07-31", "N"),
         (1, "2020-08-04", 33.0, 0.10, "2020-08-03", "N"),
     ])
     path = w.price_path(rows)
     assert path["level"].tolist()[:4] == pytest.approx([1.0, 1.1, np.nan, 1.1 * 1.2], nan_ok=True)
     assert np.isnan(path["level"].iloc[4])
-    assert path["level"].iloc[5] == pytest.approx(1.1 * 1.2 * 1.1)   # the last valid value times (1 + ret)
+    assert path["level"].iloc[5] == pytest.approx(1.1 * 1.2 * 1.1)
     assert path["chain_mismatch"].tolist() == [False] * 5 + [True, False, False]
     assert path["level"].tolist()[6:] == pytest.approx([1.0, 1.1])
 
@@ -260,8 +251,6 @@ def test_delisting_return_of_minus_100_percent_stays_out_of_the_path() -> None:
     with pytest.raises(RunnerStop, match="return_invalid"):
         w.price_path(rows.assign(dlydelflg="N"))
 
-
-# D5 market equity -------------------------------------------------------------------------
 
 T = pd.Timestamp("2018-06-29")
 
@@ -288,7 +277,7 @@ def test_share_reasons_stale_none_and_unmapped() -> None:
     cutoff = T - pd.Timedelta(days=136)
     stale = me_case([("1985-01-01", cutoff - pd.Timedelta(days=1), 1000)])
     assert np.isnan(stale["market_equity"]) and stale["me_reason"] == "stale_share_fact"
-    assert np.isnan(stale["share_count"])                              # item 7: no count under a D5 reason
+    assert np.isnan(stale["share_count"])
     assert me_case([("1985-01-01", cutoff, 1000)])["market_equity"] == 50.0 * 1000
     none = me_case([(cutoff + pd.Timedelta(days=1), "2025-12-31", 1000)])
     assert none["me_reason"] == "no_share_fact"
@@ -299,16 +288,13 @@ def test_share_reasons_stale_none_and_unmapped() -> None:
 
 
 def test_share_count_moves_to_the_basis_at_t_by_the_factor_ratio() -> None:
-    # The count is on the 1985 basis (factor 2); a 2-for-1 split later halves the factor at t.
     assert me_case([("1985-01-01", "2025-12-31", 1000)], basis_factor=2.0)["market_equity"] == 50.0 * 2000
 
-
-# World tests: D1, D2, D4, D6, D7, D8, benchmarks, and future perturbation ----------------
 
 def test_tilt_frames_build_engine_inputs_that_pass_check_inputs(world: w.WrdsData) -> None:
     frames = w.tilt_frames(world, "2016-12-30", "2018-12-31")
     prices = frames["prices"]
-    assert list(prices.columns) == [str(p) for p in MEMBERS]                # D1: the PERMNO string
+    assert list(prices.columns) == [str(p) for p in MEMBERS]
     signals = {s: pd.DataFrame(0.0, index=prices.index, columns=prices.columns) for s in FAMILY_A_IDS}
     inputs = TiltInputs(prices=prices, signals=signals, eligible=frames["eligible"],
                         market_equity=frames["market_equity"], me_reason=frames["me_reason"],
@@ -322,8 +308,8 @@ def test_tilt_frames_build_engine_inputs_that_pass_check_inputs(world: w.WrdsDat
     breaks = frames["path_break"]
     assert breaks.index.equals(prices.index) and breaks.columns.equals(prices.columns)
     assert breaks.to_numpy().sum() == 1 and breaks.loc[BREAK_DAY + pd.offsets.BDay(1), str(F)]
-    assert np.isnan(prices.loc[BREAK_DAY, str(F)])                         # the row without a return stays NaN
-    assert reason.loc["2018-10-16":, str(D)].eq("unmapped").all()           # no daily row: unmapped
+    assert np.isnan(prices.loc[BREAK_DAY, str(F)])
+    assert reason.loc["2018-10-16":, str(D)].eq("unmapped").all()
     assert market.loc["2018-06-29", str(A)] == pytest.approx(world_frames()["crsp_dsf_v2"].set_index(
         ["permno", "dlycaldt"]).loc[(A, at("2018-06-29")), "dlyprc"] * 1000)
 
@@ -347,7 +333,7 @@ def test_membership_end_is_inclusive_and_matches_the_engine_mask(world: w.WrdsDa
     mask = build_pit_membership_mask(table, rows, list(eligible.columns), signal_lag_periods=1)
     assert eligible.iloc[:-1].to_numpy().tolist() == mask.iloc[1:].to_numpy().tolist()
     members = w.signal_inputs(world).members
-    assert members.loc[members["permno"] == B, "end"].iloc[0] == B_END       # signals keep the inclusive end
+    assert members.loc[members["permno"] == B, "end"].iloc[0] == B_END
 
 
 def test_disappearance_classes_and_delisting_returns(world: w.WrdsData) -> None:
@@ -357,8 +343,8 @@ def test_disappearance_classes_and_delisting_returns(world: w.WrdsData) -> None:
     assert table.loc[str(C), "delisting_return"] == 0.0 and table.loc[str(G), "delisting_return"] == 0.0
     assert np.isnan(table.loc[str(D), "delisting_return"]) and table.loc[str(E), "delisting_return"] == -1.0
     nxt = {p: CAL[CAL.get_loc(day) + 1] for p, day in LAST.items()}
-    assert table.loc[str(C), "effective_date"] == nxt[C]                     # the row after the delisting row
-    assert table.loc[str(D), "effective_date"] == LAST[D]                    # the delisting row has no value
+    assert table.loc[str(C), "effective_date"] == nxt[C]
+    assert table.loc[str(D), "effective_date"] == LAST[D]
     assert (table["known_at"] == table["effective_date"]).all()
     for codes, cause in ((("MER", "UNAV", "CASH"), "cash_merger"), (("MER", "UNAV", "CNC"), "unknown"),
                          (("GEX", "MVOT", "CASH"), "failure"), (("GLI", "UNAV", "UNAV"), "failure"),
@@ -373,7 +359,7 @@ def test_split_factor_direction_check_refuses_a_rising_factor() -> None:
     dsf.loc[early, ["dlycumfacpr", "dlycumfacshr"]] = 0.5
     with pytest.raises(RunnerStop, match="split_factor_invalid"):
         w.daily(make_data(edit(frames, "crsp_dsf_v2", dsf)))
-    dsf.loc[early, ["dlycumfacpr", "dlycumfacshr"]] = 1.0                  # the factors do not move at the split
+    dsf.loc[early, ["dlycumfacpr", "dlycumfacshr"]] = 1.0
     with pytest.raises(RunnerStop, match="split_factor_invalid"):
         w.daily(make_data(edit(frames, "crsp_dsf_v2", dsf)))
     assert w.split_check(w.daily(make_data(frames)))["both_factors_halve"] == 1
@@ -382,10 +368,10 @@ def test_split_factor_direction_check_refuses_a_rising_factor() -> None:
 def test_calendar_and_seal_refusals() -> None:
     frames = world_frames()
     dsf = frames["crsp_dsf_v2"]
-    off = dsf[dsf["permno"] == A].iloc[[100]].assign(dlycaldt=at("1994-01-01"))     # a Saturday member row
+    off = dsf[dsf["permno"] == A].iloc[[100]].assign(dlycaldt=at("1994-01-01"))
     with pytest.raises(RunnerStop, match="calendar_invalid"):
         w.daily(make_data(edit(frames, "crsp_dsf_v2", pd.concat([dsf, off]))))
-    outside = off.assign(permno=SPY, dlycaldt=at("1993-01-02"))                       # not a member: dropped
+    outside = off.assign(permno=SPY, dlycaldt=at("1993-01-02"))
     data = make_data(edit(frames, "crsp_dsf_v2", pd.concat([dsf, outside])))
     assert len(w.daily(data)) == len(dsf) and data.cache["daily_off_calendar"] == 1
     sealed = off.assign(dlycaldt=at("2019-08-01"))
@@ -396,13 +382,13 @@ def test_calendar_and_seal_refusals() -> None:
 def test_signal_inputs_pass_check_inputs_and_count_dropped_rows() -> None:
     frames = world_frames()
     urq, fundq, snap = frames["comp_urq"].copy(), frames["comp_fundq"].copy(), frames["comp_snapshot_csa_pit"].copy()
-    urq.loc[0, ["prelimqprd", "finalqprd"]] = pd.NaT                   # no known date
-    urq.loc[1, ["rdq", "prelimqprd"]] = [pd.NaT, urq.loc[1, "datadate"] - pd.Timedelta(days=1)]   # before datadate
-    fundq = pd.concat([fundq, fundq.iloc[[2]].assign(fyearq=1900)])    # two fiscal years: no fiscal key
+    urq.loc[0, ["prelimqprd", "finalqprd"]] = pd.NaT
+    urq.loc[1, ["rdq", "prelimqprd"]] = [pd.NaT, urq.loc[1, "datadate"] - pd.Timedelta(days=1)]
+    fundq = pd.concat([fundq, fundq.iloc[[2]].assign(fyearq=1900)])
     urq.loc[3, "fqtr"] = np.nan
     snap.loc[0, "pitdate1"] = snap.loc[0, "datadate"] - pd.Timedelta(days=5)
     snap.loc[1, "fyear"] = np.nan
-    snap.loc[2, "fyear"] = snap.loc[3, "fyear"]                        # one fiscal year on two datadates
+    snap.loc[2, "fyear"] = snap.loc[3, "fyear"]
     data = make_data({**frames, "comp_urq": urq, "comp_fundq": fundq, "comp_snapshot_csa_pit": snap})
     inputs, drops = w.signal_tables(data)
     sig.check_inputs(inputs)
@@ -410,14 +396,14 @@ def test_signal_inputs_pass_check_inputs_and_count_dropped_rows() -> None:
                                        "known_before_datadate": 1}
     assert drops["announcements"] == {"no_fiscal_key": 2, "fiscal_key_conflict": 0}
     assert drops["fund_annual"] == {"no_fiscal_key": 1, "no_known_date": 0, "known_before_datadate": 1,
-                                    "fiscal_key_conflict": 1}               # the later-known record loses
+                                    "fiscal_key_conflict": 1}
     q = inputs.fund_quarterly.iloc[5]
     assert q["known_date"] == q["datadate"] + pd.Timedelta(days=30) and q["fyearq"] == q["datadate"].year
-    assert set(inputs.daily["permno"]) == set(MEMBERS)                     # SPY is not an input to the signals
+    assert set(inputs.daily["permno"]) == set(MEMBERS)
     assert (inputs.index_daily["indno"] == 1000200).all()
     later = urq.iloc[[6]].assign(rdq=urq.loc[6, "prelimqprd"] + pd.Timedelta(days=3))
     one = w.signal_tables(make_data(edit(frames, "comp_urq", later)))[0]
-    assert one.fund_quarterly["known_date"].iloc[0] == later["rdq"].iloc[0]                                           # the later of rdq and the period date
+    assert one.fund_quarterly["known_date"].iloc[0] == later["rdq"].iloc[0]
 
 
 def test_benchmarks_use_total_returns_only(world: w.WrdsData) -> None:
@@ -475,7 +461,7 @@ def test_future_rows_change_nothing_up_to_the_decision_row() -> None:
     spells = pd.concat([frames["crsp_dsp500list_v2"], pd.DataFrame(
         {"permno": [B], "indno": [1000502], "mbrstartdt": [t + pd.Timedelta(days=1)], "mbrenddt": [CAL[-1]]})])
     delists = frames["crsp_stkdelists"].copy()
-    delists.loc[delists["permno"] == C, "delactiontype"] = "GLI"        # C's delisting row comes after t
+    delists.loc[delists["permno"] == C, "delactiontype"] = "GLI"
     future = make_data({**frames, "crsp_stkshares": shares, "crsp_dsp500list_v2": spells,
                         "crsp_stkdelists": delists})
     base, moved = frames_to(make_data(frames), t), frames_to(future, t)
@@ -488,7 +474,6 @@ def test_future_rows_change_nothing_up_to_the_decision_row() -> None:
 
 
 def test_loader_supplies_ajexq_one_and_never_reads_urq_ajexq() -> None:
-    """P-9 option (a): a current-vintage URQ ajexq (2 on quarters reported before A's split) changes nothing."""
     frames = world_frames()
     urq = frames["comp_urq"].copy()
     urq.loc[(urq["gvkey"] == f"G{A}") & (urq["prelimqprd"] < SPLIT), "ajexq"] = 2.0
@@ -510,7 +495,7 @@ def test_s2_across_a_split_matches_the_no_split_world() -> None:
     urq = frames["comp_urq"].copy()
     a = urq["gvkey"] == f"G{A}"
     k = np.arange(a.sum(), dtype=float)
-    eps = 0.25 + 0.002 * k + 0.0005 * k**2                         # post-split basis; differences vary
+    eps = 0.25 + 0.002 * k + 0.0005 * k**2
     before = a & (urq["prelimqprd"] < SPLIT)
     urq.loc[a, "epspxq"] = eps
     urq.loc[before, "epspxq"] *= 2.0
@@ -520,7 +505,7 @@ def test_s2_across_a_split_matches_the_no_split_world() -> None:
     no_split = replace(split, daily=d.assign(cfacshr=d["cfacshr"].where(d["permno"] != A, 1.0)),
                        fund_quarterly=q.assign(epspxq=q["epspxq"].where(q["gvkey"] != f"G{A}", q["epspxq"] / np.where(
                            q["known_date"] < SPLIT, 2.0, 1.0))))
-    r = at("2018-06-29")                     # q = 2018Q1 known after the split; q - 4 and the prior quarters before
+    r = at("2018-06-29")
 
     def s2(inputs: sig.SignalInputs) -> float:
         return sig.build_signals(inputs, pd.DatetimeIndex([r]))["values"]["S2"].loc[r, A]
@@ -537,8 +522,8 @@ def test_non_usd_fy1_rows_drop_and_count_by_year() -> None:
     ibes = frames["ibes_statsumu_epsus"].copy()
     rows = ibes.index[(ibes["ticker"] == f"T{A}") & ibes["statpers"].dt.year.isin([2000, 2001])]
     ibes.loc[rows[[0, 1]], "curcode"] = "CAD"
-    ibes.loc[rows[12], "curcode"] = None                           # a missing currency is not USD
-    fy2 = ibes.loc[[rows[2]]].assign(fpi="2", curcode="CAD")       # only FY1 rows drop
+    ibes.loc[rows[12], "curcode"] = None
+    fy2 = ibes.loc[[rows[2]]].assign(fpi="2", curcode="CAD")
     data = make_data(edit(frames, "ibes_statsumu_epsus", pd.concat([ibes, fy2], ignore_index=True)))
     inputs, drops = w.signal_tables(data)
     assert drops["ibes"] == {"no_key": 0, "non_usd_fy1": 3}
@@ -551,10 +536,7 @@ def test_non_usd_fy1_rows_drop_and_count_by_year() -> None:
     assert "FAIL" not in text and "dropped before `signal_inputs` returns: 3 (by year: 2000 2, 2001 1)" in text
 
 
-# Card m55-loader-fix-r1 -------------------------------------------------------------------
-
 def basis_rows(permno: int, spans: list[tuple[str, str, float, float]]) -> pd.DataFrame:
-    """Daily rows on CAL in each (first, last, price, factor) span."""
     parts = [pd.DataFrame({"permno": permno, "date": CAL[(CAL >= first) & (CAL <= last)], "prc": price,
                            "dlycumfacshr": factor, "level": 1.0}) for first, last, price, factor in spans]
     return pd.concat(parts, ignore_index=True)
@@ -572,17 +554,15 @@ def me_at(rows: pd.DataFrame, facts: pd.DataFrame, permno: int, day: str) -> pd.
 
 
 def test_me_basis_across_the_seal_or_missing_rows_is_unmapped_never_a_wrong_value() -> None:
-    """Item 1, Opus probe: a 3-for-1 split inside the seal; the facts dated in the seal have no known basis."""
     rows = basis_rows(1, [("2019-01-02", "2019-07-30", 99.0, 3.0), ("2020-08-03", "2021-06-30", 33.0, 1.0)])
     facts = facts_of(1, [("2015-01-01", "2020-03-30", 208), ("2020-03-31", "2020-05-28", 208),
                          ("2020-05-29", "2020-08-02", 624), ("2020-08-03", "2025-12-31", 624)])
-    assert me_at(rows, facts, 1, "2019-07-30")["market_equity"] == 99.0 * 208       # pre-seal: basis 3 = factor 3
-    for day in ("2020-08-28", "2020-09-29", "2020-10-13", "2020-12-16"):             # a seal-dated fact is used
+    assert me_at(rows, facts, 1, "2019-07-30")["market_equity"] == 99.0 * 208
+    for day in ("2020-08-28", "2020-09-29", "2020-10-13", "2020-12-16"):
         cell = me_at(rows, facts, 1, day)
         assert np.isnan(cell["market_equity"]) and cell["me_reason"] == "unmapped"
         assert np.isnan(cell["share_count"]) and cell["basis_changed_across_gap"]
-    assert me_at(rows, facts, 1, "2020-12-17")["market_equity"] == 33.0 * 624        # a post-seal fact: no gap
-    # A gap of missing rows (a halt) with a factor change is unmapped; without a factor change the value stands.
+    assert me_at(rows, facts, 1, "2020-12-17")["market_equity"] == 33.0 * 624
     halt = [("2018-01-02", "2018-01-31", 20.0, 2.0), ("2018-03-01", "2018-08-31", 10.0, 1.0)]
     rows = pd.concat([basis_rows(2, halt), basis_rows(3, [(a, b, p, 1.0) for a, b, p, _ in halt])])
     facts = pd.concat([facts_of(p, [("2018-02-15", "2025-12-31", 1000)]) for p in (2, 3)])
@@ -591,7 +571,6 @@ def test_me_basis_across_the_seal_or_missing_rows_is_unmapped_never_a_wrong_valu
 
 
 def test_post_seal_window_me_equals_the_full_history_value() -> None:
-    """Item 1, GPT probe: a pre-seal fact used after a split in the seal keeps its pre-seal basis."""
     frames = world_frames()
     dsf = frames["crsp_dsf_v2"].copy()
     dsf.loc[(dsf["permno"] == F) & (dsf["dlycaldt"] < w.SEAL_START), "dlycumfacshr"] = 2.0
@@ -606,7 +585,7 @@ def test_post_seal_window_me_equals_the_full_history_value() -> None:
     price = rows.loc[(rows["permno"] == F) & (rows["date"] == at("2020-08-31")), "prc"].iloc[0]
     expected = full[((rows["permno"] == F) & (rows["date"] == at("2020-08-31"))).to_numpy()]["market_equity"]
     assert frames_out["market_equity"].loc["2020-08-31", str(F)] == expected.iloc[0] == price * 1000 * 2.0
-    assert frames_out["me_reason"].loc["2020-11-16", str(F)] == "unmapped"         # the seal-dated fact
+    assert frames_out["me_reason"].loc["2020-11-16", str(F)] == "unmapped"
 
 
 def s4_at(data: w.WrdsData, day: str) -> float | str:
@@ -616,28 +595,25 @@ def s4_at(data: w.WrdsData, day: str) -> float | str:
 
 
 def test_a_later_fiscal_key_conflict_never_removes_an_earlier_record() -> None:
-    """Item 2, GPT probe: a second FY2016 record first known later loses; the earlier S4 does not change."""
     frames = world_frames()
     snap = frames["comp_snapshot_csa_pit"].copy()
     fy2016 = (snap["gvkey"] == f"G{A}") & (snap["datadate"] == at("2016-12-31"))
-    snap.loc[fy2016, "revt"] = 3.0                                    # S4 = (revt - cogs) / at = 2
+    snap.loc[fy2016, "revt"] = 3.0
     later = snap[fy2016].assign(datadate=at("2017-01-31"), pitdate1=at("2017-09-15"), revt=9.0)
-    vintage = snap[fy2016].assign(pitdate1=at("2017-10-02"))           # a later vintage of the first record
+    vintage = snap[fy2016].assign(pitdate1=at("2017-10-02"))
     snap = pd.concat([snap, vintage], ignore_index=True)
     fy2016 = (snap["gvkey"] == f"G{A}") & (snap["datadate"] == at("2016-12-31"))
     base = make_data(edit(frames, "comp_snapshot_csa_pit", snap))
     moved = make_data(edit(frames, "comp_snapshot_csa_pit", pd.concat([snap, later], ignore_index=True)))
     assert s4_at(base, "2017-08-31") == s4_at(moved, "2017-08-31") == 2.0
-    assert s4_at(moved, "2017-10-31") == s4_at(base, "2017-10-31") == 2.0           # the later record lost
+    assert s4_at(moved, "2017-10-31") == s4_at(base, "2017-10-31") == 2.0
     assert w.signal_tables(moved)[1]["fund_annual"]["fiscal_key_conflict"] == 1
-    # Two records of one fiscal year first known on the same date: both lose.
     tie = later.assign(pitdate1=snap.loc[fy2016, "pitdate1"].min())
     tied = make_data(edit(frames, "comp_snapshot_csa_pit", pd.concat([snap, tie], ignore_index=True)))
-    assert w.signal_tables(tied)[1]["fund_annual"]["fiscal_key_conflict"] == 3     # both records, all their rows
+    assert w.signal_tables(tied)[1]["fund_annual"]["fiscal_key_conflict"] == 3
 
 
 def halted_delisting(frames: dict[str, pd.DataFrame], y_return: float) -> w.WrdsData:
-    """E has no price and no return on 2018-11-08 to 2018-11-14; its Y row on 2018-11-15 spans from 11-07."""
     dsf = frames["crsp_dsf_v2"].copy()
     e = dsf["permno"] == E
     dsf.loc[e & dsf["dlycaldt"].between("2018-11-08", "2018-11-14"), ["dlyret", "dlyprc"]] = np.nan
@@ -646,7 +622,6 @@ def halted_delisting(frames: dict[str, pd.DataFrame], y_return: float) -> w.Wrds
 
 
 def test_no_settlement_before_the_delisting_row_and_a_later_y_row_changes_no_earlier_row() -> None:
-    """Item 3, GPT probe: the -100 percent return settles on the Y row's date, not after the last price."""
     frames = world_frames()
     full_loss = halted_delisting(frames, -1.0)
     event = w.disappearances(full_loss).set_index("permanent_id").loc[str(E)]
@@ -654,7 +629,6 @@ def test_no_settlement_before_the_delisting_row_and_a_later_y_row_changes_no_ear
     assert not event["reference_valued"]
     with pytest.raises(RunnerStop, match="terminal_gap_unsupported"):              # the engine needs a close at r - 1
         w.tilt_frames(full_loss, "2016-12-30", "2018-12-31")
-    # Future perturbation: only the Y row changes; no row before it changes, and no event moves before it.
     for y_return in (-0.5, -0.3):
         other = halted_delisting(frames, y_return)
         event = w.disappearances(other).set_index("permanent_id").loc[str(E)]
@@ -669,11 +643,10 @@ def test_no_settlement_before_the_delisting_row_and_a_later_y_row_changes_no_ear
 
 
 def test_last_close_run_removes_the_terminal_return_from_the_path() -> None:
-    """Item 4: a CIZ path with a -80 percent terminal return gives -80 percent by default and 0 in last_close."""
     frames = world_frames()
     dsf = frames["crsp_dsf_v2"].copy()
     y_row = (dsf["permno"] == C) & (dsf["dlycaldt"] == LAST[C])
-    dsf.loc[y_row, ["dlyret", "dlycumfacpr", "dlycumfacshr", "shrout"]] = [-0.8, 1.0, 1.0, 1000]   # a priced Y row
+    dsf.loc[y_row, ["dlyret", "dlycumfacpr", "dlycumfacshr", "shrout"]] = [-0.8, 1.0, 1.0, 1000]
     data = make_data(edit(frames, "crsp_dsf_v2", dsf))
     before, after = CAL[CAL.get_loc(LAST[C]) - 1], CAL[CAL.get_loc(LAST[C]) + 1]
     settled = {}
@@ -687,7 +660,7 @@ def test_last_close_run_removes_the_terminal_return_from_the_path() -> None:
             assert engine["effective_date"] == after
         else:
             assert engine["effective_date"] == LAST[C] and np.isnan(out["prices"].loc[LAST[C], str(C)])
-            assert np.isnan(out["market_equity"].loc[LAST[C], str(C)])    # no ME without a close of this run
+            assert np.isnan(out["market_equity"].loc[LAST[C], str(C)])
             assert (out["disappearances"]["delisting_return"] == 0.0).all()
     assert settled["primary"] == pytest.approx(-0.8, abs=1e-12) and settled["last_close"] == 0.0
     with pytest.raises(RunnerStop, match="event_run_invalid"):
@@ -695,23 +668,22 @@ def test_last_close_run_removes_the_terminal_return_from_the_path() -> None:
 
 
 def test_daily_signal_shares_are_the_d5_count_and_driver_columns_pass() -> None:
-    """Item 7 (and item 5): the daily signal table's shrout is the D5 count; primaryexch and dlyprcflg pass."""
     facts = facts_of(1, [("1985-01-01", "1990-12-30", 1000), ("1990-12-31", "2025-12-31", 3000)])
     days = pd.bdate_range("1985-01-01", "1991-06-28")
     rows = pd.DataFrame({"permno": 1, "date": days, "prc": 10.0, "dlycumfacshr": 1.0, "level": 1.0})
     out = w.market_equity(rows, facts, rows, days).set_index(rows["date"])["share_count"]
-    assert out[at("1991-02-28")] == 1000 and out[at("1991-05-15")] == 1000             # 1990-12-31 + 135 days
+    assert out[at("1991-02-28")] == 1000 and out[at("1991-05-15")] == 1000
     assert out[at("1991-05-16")] == 3000                                              # 1990-12-31 + 136 days
     frames = world_frames()
     shares = frames["crsp_stkshares"].copy()
     shares.loc[shares["permno"] == B, "shrenddt"] = at("1999-12-30")
     shares = pd.concat([shares, facts_of(B, [("1999-12-31", "2025-12-31", 3000)])], ignore_index=True)
-    shares.loc[shares["permno"] == D, "shrenddt"] = at("1990-12-31")   # D: every count is stale
+    shares.loc[shares["permno"] == D, "shrenddt"] = at("1990-12-31")
     data = make_data(edit(frames, "crsp_stkshares", shares))
     table = w.signal_inputs(data).daily.set_index(["permno", "date"])
     assert table.loc[D, "shrout"].isna().all()
     assert table.loc[(B, at("2000-05-12")), "shrout"] == 1000 and table.loc[(B, at("2000-05-15")), "shrout"] == 3000
-    assert table.loc[(A, at("2018-03-01")), "shrout"] == 500 * 2.0                    # the 500 count on the 2018 basis
+    assert table.loc[(A, at("2018-03-01")), "shrout"] == 500 * 2.0
     assert {"primaryexch", "dlyprcflg"} <= set(table.columns)
     report = w.intake_report(data)
     days = w.member_days(data)
@@ -727,13 +699,10 @@ def test_quarterly_conflicts_use_each_table_clock_and_the_first_known_record_win
     urq, fundq = frames["comp_urq"].copy(), frames["comp_fundq"].copy()
     g = f"G{A}"
     extra = pd.DataFrame([
-        # Q4 2016 again on an earlier datadate, known and announced after the 2016-12-31 record: it loses twice.
         {"gvkey": g, "datadate": at("2016-11-30"), "fqtr": 4.0, "rdq": at("2017-09-10"),
          "prelimqprd": at("2017-09-15"), "finalqprd": at("2017-10-15"), "epspxq": 9.0, "ajexq": 1.0},
-        # Q3 2016 again: announced before the 2016-09-30 record (rdq 10-20 < 10-25) but known after it (12-15).
         {"gvkey": g, "datadate": at("2016-08-31"), "fqtr": 3.0, "rdq": at("2016-10-20"),
          "prelimqprd": at("2016-12-15"), "finalqprd": at("2017-01-15"), "epspxq": 9.0, "ajexq": 1.0},
-        # Q2 2016 again with no rdq and no period date: never known, so it loses (never wins by a missing date).
         {"gvkey": g, "datadate": at("2016-05-31"), "fqtr": 2.0, "rdq": pd.NaT, "prelimqprd": pd.NaT,
          "finalqprd": pd.NaT, "epspxq": 9.0, "ajexq": 1.0}])
     keys = pd.DataFrame({"gvkey": g, "datadate": extra["datadate"], "fyearq": 2016, "ajexq": 1.0})
@@ -755,7 +724,6 @@ def test_quarterly_conflicts_use_each_table_clock_and_the_first_known_record_win
 
 
 def test_delisting_timing_holds_for_a_missing_y_return_and_in_the_last_close_run() -> None:
-    """Item 3 with a Y row without a return, and item 4: the last_close run keeps the item 3 timing."""
     frames = world_frames()
     missing = halted_delisting(frames, np.nan)
     event = w.disappearances(missing).set_index("permanent_id").loc[str(E)]
@@ -776,7 +744,6 @@ def test_delisting_timing_holds_for_a_missing_y_return_and_in_the_last_close_run
 
 
 def test_driver_columns_and_bid_ask_share_match_the_source_rows() -> None:
-    """Item 5: primaryexch and dlyprcflg carry the source values; the BA share counts member-days from the source."""
     frames = world_frames()
     data = make_data(frames)
     table = w.signal_inputs(data).daily
@@ -793,24 +760,20 @@ def test_driver_columns_and_bid_ask_share_match_the_source_rows() -> None:
     assert expected > 0 and w.intake_report(data)["bid_ask_member_days"]["bid_ask"] == expected
 
 
-# Card m55-loader-r6 -----------------------------------------------------------------------
-
 def test_seal_listing_without_a_prior_factor_row_is_unmapped_never_half_the_shares() -> None:
-    """Item 1, case A: the first row is after the seal and the fact is dated in the seal; a 2-for-1 split in the
-    seal after it makes the post-seal factor 1 and the true count 200. The basis is not observed: unmapped."""
     rows = pd.concat([basis_rows(4, [("2020-08-03", "2021-06-30", 30.0, 1.0)]),
                       basis_rows(5, [("2020-08-03", "2021-06-30", 30.0, 1.0)])])
     facts = pd.concat([facts_of(4, [("2020-04-03", "2020-08-02", 100), ("2020-08-03", "2025-12-31", 200)]),
                        facts_of(5, [("2019-06-03", "2020-08-02", 100), ("2020-08-03", "2025-12-31", 200)])])
-    for permno in (4, 5):                                       # a fact dated in the seal, or before it
-        for day in ("2020-08-17", "2020-10-15", "2020-12-16"):  # the old fact is in use (date + 136 days)
+    for permno in (4, 5):
+        for day in ("2020-08-17", "2020-10-15", "2020-12-16"):
             cell = me_at(rows, facts, permno, day)
             assert np.isnan(cell["market_equity"]) and cell["me_reason"] == "unmapped"
             assert np.isnan(cell["share_count"]) and cell["basis_unseen"] == "seal"
             assert not cell["basis_changed_across_gap"]
-        cell = me_at(rows, facts, permno, "2020-12-17")         # a fact dated after the seal: observed basis
+        cell = me_at(rows, facts, permno, "2020-12-17")
         assert cell["share_count"] == 200 and cell["market_equity"] == 30.0 * 200 and pd.isna(cell["basis_unseen"])
-    days = DAYS[~w.in_seal(DAYS)]                               # a calendar whose first post-seal row is SEAL_END
+    days = DAYS[~w.in_seal(DAYS)]
     rows = pd.DataFrame({"permno": 12, "date": days[days >= w.SEAL_END], "prc": 30.0, "dlycumfacshr": 1.0,
                          "level": 1.0})
     out = w.market_equity(rows, facts_of(12, [("2020-04-03", "2025-12-31", 100)]), rows, days)
@@ -820,25 +783,21 @@ def test_seal_listing_without_a_prior_factor_row_is_unmapped_never_half_the_shar
 
 
 def test_data_start_fact_without_a_prior_factor_row_is_unmapped_until_an_observed_fact_is_used() -> None:
-    """Item 1, case B: the PERMNO trades on the first calendar row and the fact is dated before it, so a split
-    between the two is not seen; the first row is the basis row, so no gap shows."""
     rows = pd.concat([basis_rows(6, [(str(CAL[0].date()), "1994-06-30", 40.0, 1.0)]),
                       basis_rows(7, [(str(CAL[0].date()), "1994-06-30", 40.0, 1.0)])])
     facts = pd.concat([facts_of(6, [("1992-06-01", "1993-01-14", 100), ("1993-01-15", "2025-12-31", 200)]),
                        facts_of(7, [("1992-06-01", "1992-07-01", 100)])])
-    for day in (str(CAL[0].date()), "1993-05-28"):              # the 1992-06-01 fact is in use
+    for day in (str(CAL[0].date()), "1993-05-28"):
         cell = me_at(rows, facts, 6, day)
         assert np.isnan(cell["market_equity"]) and cell["me_reason"] == "unmapped"
         assert np.isnan(cell["share_count"]) and cell["basis_unseen"] == "data_start"
-    cell = me_at(rows, facts, 6, "1993-05-31")                  # 1993-01-15 + 136 days: observed basis
+    cell = me_at(rows, facts, 6, "1993-05-31")
     assert cell["share_count"] == 200 and cell["market_equity"] == 40.0 * 200 and pd.isna(cell["basis_unseen"])
-    stale = me_at(rows, facts, 7, "1993-01-04")                 # a stale fact keeps its reason and is not counted
+    stale = me_at(rows, facts, 7, "1993-01-04")
     assert stale["me_reason"] == "stale_share_fact" and pd.isna(stale["basis_unseen"])
 
 
 def test_prior_factor_row_and_observed_gaps_keep_the_fix_r1_rule() -> None:
-    """Item 1 control: with a factor row before the fact, the fix-r1 rule decides (a factor change across the seal
-    is unmapped, no change keeps the value); a fact before the first row inside the calendar keeps its value."""
     pre, post = ("2019-01-02", "2019-07-30"), ("2020-08-03", "2021-06-30")
     rows = pd.concat([basis_rows(8, [(*pre, 60.0, 2.0), (*post, 30.0, 1.0)]),
                       basis_rows(9, [(*pre, 30.0, 1.0), (*post, 30.0, 1.0)]),
@@ -851,15 +810,12 @@ def test_prior_factor_row_and_observed_gaps_keep_the_fix_r1_rule() -> None:
     for permno, day in ((9, "2020-10-15"), (10, "2020-12-17")):
         cell = me_at(rows, facts, permno, day)
         assert cell["market_equity"] == 30.0 * 100 and pd.isna(cell["basis_unseen"])
-    early = basis_rows(11, [("2019-01-02", "2019-07-30", 99.0, 3.0)])     # fact 2015, first row 2019 (pre-seal)
+    early = basis_rows(11, [("2019-01-02", "2019-07-30", 99.0, 3.0)])
     cell = me_at(early, facts_of(11, [("2015-01-01", "2025-12-31", 208)]), 11, "2019-07-30")
     assert cell["market_equity"] == 99.0 * 208 and pd.isna(cell["basis_unseen"])
 
 
 def test_intake_counts_unseen_share_bases_by_case_and_year() -> None:
-    """Item 1 counter: C's only fact is dated before the first calendar row (data_start on each C row but the
-    delisting row, which has no factor and is unmapped anyway); B has no row before the seal (seal on every B row,
-    none a member-day). Counts by year and the last date, for all rows and for member-days; ME is unmapped."""
     frames = world_frames()
     shares = frames["crsp_stkshares"].copy()
     shares.loc[shares["permno"] == C, "shrstartdt"] = at("1985-01-01")

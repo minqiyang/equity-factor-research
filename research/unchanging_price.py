@@ -1,10 +1,3 @@
-"""Unchanging-price segment reporting for Demo v0 and the M3-01 demo.
-
-An unchanging-price segment is a consecutive run of equal prices for one
-asset with length >= 2. The helper counts segments, assets affected, and
-max run length. Consecutive equal prices stay in the panel.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,8 +8,6 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class UnchangingPriceSegmentReport:
-    """Counts of consecutive equal-price runs on a price panel."""
-
     segment_count: int
     assets_affected: int
     max_run_length: int
@@ -25,8 +16,6 @@ class UnchangingPriceSegmentReport:
 def report_unchanging_price_segments(
     prices: pd.DataFrame,
 ) -> UnchangingPriceSegmentReport:
-    """Count unchanging-price segments without mutating the supplied panel."""
-
     if not isinstance(prices, pd.DataFrame):
         raise TypeError("prices must be a pandas DataFrame")
 
