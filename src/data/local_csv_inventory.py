@@ -1,11 +1,3 @@
-"""Dry-run validation for declared local CSV research inventories.
-
-This module validates metadata that a user declares before a local CSV research
-run. It does not read files, check path existence, hash data, download data,
-call vendor APIs, store credentials, connect to brokers, place orders, or make
-profitability claims.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -48,8 +40,6 @@ CREDENTIAL_LIKE_PATH_MARKERS = (
 
 @dataclass(frozen=True)
 class LocalCSVInventoryIssue:
-    """A validation issue that avoids storing source file paths."""
-
     severity: str
     input_name: str
     field: str
@@ -58,8 +48,6 @@ class LocalCSVInventoryIssue:
 
 @dataclass(frozen=True)
 class LocalCSVInventorySummary:
-    """Redacted per-input summary for a declared local CSV file."""
-
     input_name: str
     schema: str
     path_declared: bool
@@ -73,8 +61,6 @@ class LocalCSVInventorySummary:
 
 @dataclass(frozen=True)
 class LocalCSVInventoryReview:
-    """Dry-run inventory review result with no raw file paths."""
-
     summaries: tuple[LocalCSVInventorySummary, ...]
     issues: tuple[LocalCSVInventoryIssue, ...]
     issue_count_by_severity: Mapping[str, int]
@@ -82,29 +68,12 @@ class LocalCSVInventoryReview:
 
     @property
     def has_high_or_medium_issues(self) -> bool:
-        """Return whether interpretation should stop under the workflow gate."""
-
         return any(issue.severity in {"high", "medium"} for issue in self.issues)
 
 
 def validate_local_csv_inventory(
     inventory: Sequence[Mapping[str, object]],
 ) -> LocalCSVInventoryReview:
-    """Validate declared local CSV inventory metadata without reading files.
-
-    Each inventory item should include at least:
-
-    - ``input_name``: stable label such as ``adjusted_close_prices``.
-    - ``schema``: one of ``SUPPORTED_LOCAL_CSV_SCHEMAS``.
-    - ``local_path``: a local CSV path or redacted local CSV placeholder.
-    - ``source_name``: user-supplied source label.
-    - ``timestamp_or_version`` or ``file_hash`` or ``hash_plan`` for mutable
-      files.
-
-    The returned review intentionally records only redacted metadata flags, not
-    the raw local path.
-    """
-
     if isinstance(inventory, (str, bytes)) or not isinstance(inventory, Sequence):
         raise TypeError("inventory must be a sequence of mappings")
     if not inventory:

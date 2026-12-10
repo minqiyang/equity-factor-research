@@ -23,12 +23,6 @@ def require_event_date_membership(
     *,
     observed_index: pd.DatetimeIndex,
 ) -> None:
-    """Check a date-indexed event table against the declared source timestamps.
-
-    Repeated dates support multiple events on one source row. Event columns
-    remain opaque metadata; this check preserves the table and source index.
-    """
-
     if event_table is None:
         return
     if not isinstance(event_table, pd.DataFrame):
@@ -46,8 +40,6 @@ def refuse_cash_dividend_overlay(
     *,
     name: str = "cash_dividends",
 ) -> None:
-    """Refuse a separate cash-dividend overlay on the supplied price series."""
-
     if cash_dividends is None:
         return
     raise ValueError(
@@ -60,6 +52,4 @@ def price_series_simple_return(
     previous_price: float,
     current_price: float,
 ) -> float:
-    """Return current / previous - 1 from the supplied price series."""
-
     return current_price / previous_price - 1.0

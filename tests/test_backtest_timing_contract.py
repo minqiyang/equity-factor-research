@@ -1,5 +1,3 @@
-"""Deterministic behavior tests for the Stage 2b timing contract."""
-
 from __future__ import annotations
 
 from dataclasses import asdict, replace
@@ -33,8 +31,6 @@ def run_long_only_backtest(
     signals: pd.DataFrame,
     **kwargs: object,
 ):
-    """Run ordinary fixtures with provenance captured before execution."""
-
     return _run_long_only_backtest(
         prices,
         signals,
@@ -79,7 +75,6 @@ def test_bounded_signal_validation_preserves_mixed_scalar_values() -> None:
         "nullable": pd.Series([1, 2, 3], index=dates, dtype="Int64"),
     }, index=dates)
     original = frame.copy(deep=True)
-    # The reference reads each scalar with the original positional accessor.
     expected = pd.DataFrame(
         [[float(frame.iat[row, col]) for col in range(frame.shape[1])]
          for row in range(frame.shape[0])], index=dates, columns=frame.columns,

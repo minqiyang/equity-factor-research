@@ -12,22 +12,20 @@ import bm
 from art import (DASH_LEADER, MARGIN, SIZE_LABEL, SIZE_NOTE, SIZE_VALUE, SW_HAIR, SW_MARK, Doc, walk)
 
 W, H = 1200, 304
-RH = 14                      # one cell height for both panels
+RH = 14
 
-# left: illustration ----------------------------------------------------------------------------
-X0, N, PITCH, CG = 108, 16, 27.5, 3     # month cells: 16 x 27.5 = 440, so the tapes end at 548
+X0, N, PITCH, CG = 108, 16, 27.5, 3
 X1 = X0 + N * PITCH
-G0, G1 = 5.5, 8.5            # the price gap, in months: each edge sits mid-cell, the hatch takes whole cells
-PY0, PY1 = 72, 136           # price band
-RY, RG = 166, 6              # first tape top, tape gap
+G0, G1 = 5.5, 8.5
+PY0, PY1 = 72, 136
+RY, RG = 166, 6
 BOOKS = ("index", "tilt", "SPY")
-DROP = 0.06                  # the level falls across the gap (illustration)
-SEED = 59                    # a walk that rises into the gap and resumes lower
+DROP = 0.06
+SEED = 59
 
-# right: run of record --------------------------------------------------------------------------
 DIV = 580
-XR = 612                     # both tapes start here, at one month pitch
-MP = (W - MARGIN - XR) / 354            # month pitch, 1.525: the 354 screen months fill the panel
+XR = 612
+MP = (W - MARGIN - XR) / 354
 
 
 def _years(first, last, months_first, months_last, blanked):
@@ -55,13 +53,12 @@ def tx(t: float) -> float:
 
 
 def hatch(d: Doc, x: float, y: float, w: float, h: float, cls: str = "mute", step: float = 6.0):
-    """45-degree hairlines clipped to the rectangle, phase fixed to the page so neighbours line up."""
     segs = []
     k = int((x + y) // step)
     while k * step <= x + w + y + h:
         c = k * step
         lo, hi = max(x, c - (y + h)), min(x + w, c - y)
-        if hi - lo > 1.5:                       # drop corner slivers that read as dots
+        if hi - lo > 1.5:
             segs.append(f"M{lo:.2f} {c - lo:.2f}L{hi:.2f} {c - hi:.2f}")
         k += 1
     if segs:
@@ -69,12 +66,11 @@ def hatch(d: Doc, x: float, y: float, w: float, h: float, cls: str = "mute", ste
 
 
 def price_path():
-    """art.walk at about 6 points a month; the points inside the gap are not drawn."""
     n = 97
     lv = walk(n, seed=SEED)
     ts = [i * N / (n - 1) for i in range(n)]
 
-    def at(t):                                   # linear level at time t
+    def at(t):
         i = min(int(t / (N / (n - 1))), n - 2)
         f = (t - ts[i]) / (ts[i + 1] - ts[i])
         return lv[i] + f * (lv[i + 1] - lv[i])
@@ -97,7 +93,6 @@ def xmark(d: Doc, x: float, y: float, r: float = 4.0):
 
 
 def months_of(years: dict) -> list[bool]:
-    """One flag per month of the period, True when blanked."""
     ys, out = sorted(years), []
     for k, yr in enumerate(ys):
         months, nb = years[yr]
@@ -109,7 +104,6 @@ def months_of(years: dict) -> list[bool]:
 
 
 def tape(d: Doc, x: float, y: float, flags: list[bool]):
-    """Runs of counted months are solid, runs of blanked months are hatched; no gaps between months."""
     i = 0
     while i < len(flags):
         j = i
@@ -124,15 +118,12 @@ def tape(d: Doc, x: float, y: float, flags: list[bool]):
 
 
 def tag_left_panel(d: Doc):
-    """art.illustration_tag places the tag at the image's top right, which here is the data panel; this puts the
-    same tag (13 mute, baseline 50, right-aligned) at the top right of the illustration panel."""
     d.text("illustration", X1, 50, SIZE_NOTE, "mute", anchor="end")
 
 
 def build():
     d = Doc("blanks", W, H)
 
-    # --- illustration ---
     tag_left_panel(d)
     before, after = price_path()
     for pts in (before, after):
@@ -153,14 +144,12 @@ def build():
                 d.rect(x, y, w, RH, "ink")
     rows_bot = RY + len(BOOKS) * RH + (len(BOOKS) - 1) * RG
 
-    # the one accent: the span that is blanked, half a cell wider than the gap at each end
     bx0, bx1 = tx(blank[0]) + CG / 2, tx(blank[-1] + 1) - CG / 2
     yb = rows_bot + 16
     d.path(f"M{bx0:.2f} {yb - 6:.2f}L{bx0:.2f} {yb:.2f}L{bx1:.2f} {yb:.2f}L{bx1:.2f} {yb - 6:.2f}", "accent", SW_MARK)
     base = yb + 24
     d.text("blanked in every book, never filled", (bx0 + bx1) / 2, base, SIZE_LABEL, "accent", anchor="middle")
 
-    # --- run of record ---
     d.line(DIV, 40, DIV, base, "hair", SW_HAIR)
     d.text("run of record", XR, 50, SIZE_NOTE, "mute")
     num_x = XR + max(bm.width(p[0], SIZE_LABEL) for p in PERIODS) + 16 + bm.width("000", SIZE_VALUE, "bold")
@@ -170,7 +159,7 @@ def build():
         d.text(str(b), num_x, base_y, SIZE_VALUE, "ink", "bold", anchor="end")
         d.text(f"of {total} months blank", num_x + 8, base_y, SIZE_NOTE, "mute")
 
-    tops = (106, RY + RH + RG)                     # confirm tape level with the tilt tape
+    tops = (106, RY + RH + RG)
     for (name, years, b, total), top in zip(PERIODS, tops):
         count_line(name, b, total, top - 10)
         flags = months_of(years)

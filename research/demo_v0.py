@@ -1,13 +1,3 @@
-"""Official Demo v0 synthetic vertical slice.
-
-This command is the Demo v0 entry point. It reuses existing 12-1 momentum,
-the existing long-only backtester, and frozen SyntheticDemoConfig values.
-``python -m research.synthetic_momentum_demo`` remains a legacy diagnostic.
-
-Results are synthetic diagnostics only. They are not a profitability claim,
-private-data run, or brokerage/order capability.
-"""
-
 from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
@@ -91,8 +81,6 @@ SYNTHETIC_ONLY_CAVEATS = (
 
 
 def load_attempt_records(log_path: Path) -> list[dict[str, Any]]:
-    """Load All-Attempt Case Logging records in append order."""
-
     log_path = Path(log_path)
     if not log_path.is_file():
         return []
@@ -124,8 +112,6 @@ def append_attempt_record(
     *,
     attempt_id: int | None = None,
 ) -> dict[str, Any]:
-    """Append one All-Attempt record and return the stored payload."""
-
     log_path = Path(log_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     existing = load_attempt_records(log_path)
@@ -161,8 +147,6 @@ def run_demo_v0(
     event_table: pd.DataFrame | None = None,
     comparison_request: DividendComparisonRequest | None = None,
 ) -> BacktestResult:
-    """Run the official Demo v0 slice and record the attempt."""
-
     if comparison_request is not None:
         require_distinct_outputs(report_path, attempt_log_path)
     start_record = _begin_attempt(
@@ -260,8 +244,6 @@ def write_comparison_report(
     result: BacktestResult,
     event_table: pd.DataFrame | None = None,
 ) -> None:
-    """Write the human-readable Demo v0 comparison report."""
-
     report_path = Path(report_path)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     metrics = result.metrics
@@ -367,8 +349,6 @@ Use `{COMMAND_NAME}` as the official synthetic Demo v0 command. Keep `python -m 
 
 
 def main() -> None:
-    """Run Demo v0 with the frozen configuration."""
-
     run_demo_v0()
 
 
@@ -472,8 +452,6 @@ def _begin_attempt(
     config: SyntheticDemoConfig,
     report_path: Path,
 ) -> dict[str, Any]:
-    """Persist the attempt-start record before computation or report replacement."""
-
     try:
         return append_attempt_record(
             attempt_log_path,

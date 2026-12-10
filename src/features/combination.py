@@ -1,11 +1,3 @@
-"""Multi-factor combination helpers for research feature panels.
-
-This module standardizes already-computed factor panels cross-sectionally and
-combines them with equal weights, supplied IC weights, ICIR weights, or
-correlation-discounted weights. It does not select portfolios, connect to a
-backtest, fetch data, or make profitability claims.
-"""
-
 from __future__ import annotations
 
 from numbers import Real
@@ -17,21 +9,6 @@ from features.operators import cross_sectional_zscore, validate_panel_data
 
 
 def equal_weighted_composite(factors: list[pd.DataFrame]) -> pd.DataFrame:
-    """Average cross-sectional z-scores of aligned factor panels.
-
-    Each factor is standardized row-wise. The composite at date ``t`` is the
-    equal-weight average of those z-scores across factors, using only assets
-    and factors that are non-missing at ``t``. The average at a cell uses the
-    count of finite factor z-scores at that cell.
-
-    Args:
-        factors: Non-empty list of numeric date-indexed asset panels with
-            identical indexes and columns.
-
-    Returns:
-        A DataFrame of equal-weighted z-score composites with the same index
-        and columns as the input panels.
-    """
     validated = _validate_factor_list(factors)
     standardized = [cross_sectional_zscore(panel) for panel in validated]
     weights = np.ones(len(standardized), dtype=float)
@@ -72,22 +49,6 @@ def icir_weighted_composite(
     *,
     min_ic_periods: int = 5,
 ) -> pd.DataFrame:
-    """Average cross-sectional z-scores weighted by Information Ratio (ICIR).
-
-    ICIR is defined as mean(IC) / std(IC) over the supplied IC history.
-    Factors with higher stability relative to volatility receive higher weight.
-
-    Args:
-        factors: Non-empty list of numeric date-indexed asset panels with identical
-            indexes and columns.
-        ic_history: A DataFrame of historical ICs (rows=dates, columns=factors) or
-            a list of IC Series, one per factor.
-        min_ic_periods: Minimum number of finite historical IC observations required
-            per factor (default 5).
-
-    Returns:
-        A DataFrame of ICIR-weighted z-score composites.
-    """
     validated = _validate_factor_list(factors)
     n_factors = len(validated)
 
@@ -115,25 +76,6 @@ def correlation_discounted_composite(
     factor_correlation: pd.DataFrame | np.ndarray | None = None,
     ridge_alpha: float = 0.1,
 ) -> pd.DataFrame:
-    """Combine factors adjusting for pairwise cross-factor correlation.
-
-    Solves for collinearity-adjusted weights: w* = (C + alpha * I)^{-1} * ic_weights,
-    where C is the factor correlation matrix. This discounts redundant or highly
-    correlated factors, preventing duplicate signals from dominating the composite.
-
-    Args:
-        factors: Non-empty list of numeric date-indexed asset panels with identical
-            indexes and columns.
-        ic_weights: Historical or trailing IC weights (one per factor).
-        factor_correlation: Optional pairwise correlation matrix among factors.
-            If None, computes the pairwise correlation of factor values across all
-            aligned dates and assets.
-        ridge_alpha: Non-negative ridge shrinkage parameter to ensure numerical
-            stability and positive definiteness (default 0.1).
-
-    Returns:
-        A DataFrame of correlation-discounted z-score composites.
-    """
     validated = _validate_factor_list(factors)
     n_factors = len(validated)
     weights = _coerce_weights(ic_weights, n_factors=n_factors)
@@ -169,7 +111,6 @@ def walk_forward_ic_weighted_composite(
     execution_lag_periods: int = 1,
     forward_holding_periods: int = 21,
 ) -> pd.DataFrame:
-    """Weight z-scores by expanding mean IC from fully realized label windows."""
     validated = _validate_factor_list(factors)
     _validate_min_ic_periods(min_ic_periods)
     horizon_rows = _horizon_rows(execution_lag_periods, forward_holding_periods)
@@ -487,8 +428,6 @@ def _realized_ic_history(
     panel_index: pd.DatetimeIndex,
     horizon_rows: int,
 ) -> pd.DataFrame:
-    """Keep ICs labeled before t whose forward windows have closed by t."""
-
     past = history.loc[history.index < t]
     if past.empty or horizon_rows <= 0:
         return past

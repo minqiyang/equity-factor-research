@@ -1,11 +1,3 @@
-"""Synthetic split-aware IC / Rank IC diagnostic demo.
-
-This script applies the train/validation/test split helper to deterministic
-synthetic factor and same-row response panels. It does not use real market data,
-fetch data, select factors, train models, run a backtest, place orders, support
-live trading, or make a profitability claim.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -44,8 +36,6 @@ SPLIT_NAMES = ("train", "validation", "test")
 
 @dataclass(frozen=True)
 class SyntheticSplitICRankICConfig:
-    """Configuration for the deterministic split-aware diagnostic demo."""
-
     asset_count: int = 6
     periods: int = 12
     start_date: str = "2024-01-02"
@@ -62,8 +52,6 @@ class SyntheticSplitICRankICConfig:
 
 @dataclass(frozen=True)
 class SyntheticSplitICRankICResult:
-    """Container for synthetic split-aware diagnostic outputs."""
-
     factor: pd.DataFrame
     synthetic_responses: pd.DataFrame
     split: TrainValidationTestSplit
@@ -84,8 +72,6 @@ def run_synthetic_split_ic_rank_ic_demo(
     experiment_log_path: Path | None = None,
     write_outputs: bool = True,
 ) -> SyntheticSplitICRankICResult:
-    """Run a deterministic split-aware IC / Rank IC diagnostic demo."""
-
     _validate_config(config)
     experiment_log_path = (
         resolve_experiment_log_path(
@@ -179,8 +165,6 @@ def run_synthetic_split_ic_rank_ic_demo(
 def generate_synthetic_factor_panel(
     config: SyntheticSplitICRankICConfig = SyntheticSplitICRankICConfig(),
 ) -> pd.DataFrame:
-    """Generate a deterministic synthetic factor panel."""
-
     _validate_config(config)
     dates = pd.bdate_range(config.start_date, periods=config.periods)
     assets = [f"ASSET_{asset_id:02d}" for asset_id in range(1, config.asset_count + 1)]
@@ -199,8 +183,6 @@ def generate_synthetic_responses(
     factor: pd.DataFrame,
     split: TrainValidationTestSplit,
 ) -> pd.DataFrame:
-    """Create deterministic same-row synthetic responses by split."""
-
     if split.label_kind != "synthetic_same_row_response":
         raise ValueError(
             "split label_kind must be synthetic_same_row_response"
@@ -235,8 +217,6 @@ def summarize_split_diagnostics(
     rank_information_coefficient_by_split: dict[str, pd.Series],
     label_availability: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Build a compact per-split diagnostic coverage summary."""
-
     rows = []
     for split_name in SPLIT_NAMES:
         factor = factor_by_split[split_name]
@@ -297,8 +277,6 @@ def write_demo_experiment_log(
     config: SyntheticSplitICRankICConfig,
     result: SyntheticSplitICRankICResult,
 ) -> dict[str, object]:
-    """Write a deterministic JSON log for the split-aware diagnostic demo."""
-
     return write_experiment_log(
         log_path=result.experiment_log_path,
         experiment_id="synthetic-split-ic-rank-ic-demo",
@@ -378,8 +356,6 @@ def write_report(
     config: SyntheticSplitICRankICConfig,
     result: SyntheticSplitICRankICResult,
 ) -> None:
-    """Write a deterministic Markdown report for the split-aware demo."""
-
     result.report_path.parent.mkdir(parents=True, exist_ok=True)
     content = f"""# Synthetic Split-Aware IC / Rank IC Demo
 
@@ -513,8 +489,6 @@ def main(
     report_path: Path = DEFAULT_REPORT_PATH,
     experiment_log_path: Path | None = None,
 ) -> None:
-    """Run the default synthetic split-aware IC / Rank IC demo."""
-
     run_synthetic_split_ic_rank_ic_demo(
         report_path=report_path,
         experiment_log_path=experiment_log_path,

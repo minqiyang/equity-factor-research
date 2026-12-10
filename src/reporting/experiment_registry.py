@@ -1,10 +1,3 @@
-"""Structured registry helpers for synthetic experiment logs.
-
-This module summarizes already-written JSON experiment logs. It does not fetch
-data, run experiments, calculate strategy metrics, place orders, or make
-profitability claims.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
@@ -68,8 +61,6 @@ REGISTRY_COLUMNS = (
 
 
 def load_experiment_log(log_path: Path) -> dict[str, Any]:
-    """Load and validate one JSON experiment log."""
-
     log_path = Path(log_path)
     payload = json.loads(log_path.read_text(encoding="utf-8"))
     _validate_experiment_log(payload, log_path=log_path)
@@ -82,8 +73,6 @@ def load_experiment_logs(
     pattern: str = "*.json",
     include_real_data: bool = False,
 ) -> list[dict[str, Any]]:
-    """Load all experiment logs from ``log_dir`` in deterministic path order."""
-
     log_dir = Path(log_dir)
     log_paths = sorted(log_dir.glob(pattern))
     if not log_paths:
@@ -107,8 +96,6 @@ def build_experiment_registry(
     *,
     pattern: str = "*.json",
 ) -> pd.DataFrame:
-    """Build a structured registry DataFrame from JSON experiment logs."""
-
     payloads = load_experiment_logs(log_dir, pattern=pattern)
     rows = [_registry_row(payload) for payload in payloads]
     registry = pd.DataFrame(rows, columns=REGISTRY_COLUMNS)
@@ -121,8 +108,6 @@ def write_experiment_registry_report(
     report_path: Path = DEFAULT_REGISTRY_REPORT_PATH,
     pattern: str = "*.json",
 ) -> pd.DataFrame:
-    """Write a deterministic Markdown registry report and return the registry."""
-
     registry = build_experiment_registry(log_dir=log_dir, pattern=pattern)
     report_path = Path(report_path)
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -135,14 +120,10 @@ def main(
     log_dir: Path = DEFAULT_EXPERIMENT_LOG_DIR,
     report_path: Path = DEFAULT_REGISTRY_REPORT_PATH,
 ) -> None:
-    """Regenerate the default synthetic experiment registry report."""
-
     write_experiment_registry_report(log_dir=log_dir, report_path=report_path)
 
 
 def render_experiment_registry_markdown(registry: pd.DataFrame) -> str:
-    """Render a caveated Markdown report from a registry DataFrame."""
-
     _validate_registry_frame(registry)
 
     lines = [

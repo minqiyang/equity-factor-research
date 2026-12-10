@@ -1,5 +1,3 @@
-"""M4.7 stage a-2 coverage census oracles (plan section 5; T-CENSUS-1..10) and the end-to-end acceptance run."""
-
 from __future__ import annotations
 
 import json
@@ -40,7 +38,6 @@ ANCHORS = {f"A0{k}": bars(rows(0, N), close=50.0 + k) for k in range(1, 5)}
 
 def census(tmp_path, monkeypatch, name, entries, codes, *, listed=(), delisted=(), hook=None, band=(1, 1000),
            rebuild_only=None):
-    """Retrieve, build, template, validate, project, and run the census; return the harness and census result."""
     monkeypatch.setattr(holdout_partition, "BAND", band)
     monkeypatch.setattr(holdout_partition, "HARD_BAND", (max(band[0] - 1, 0), band[1] + 1))
     harness = Harness(tmp_path, monkeypatch, snapshot_id=name)
@@ -76,9 +73,6 @@ def unpriced(result):
     return result["public"]["price_coverage"]["eligible_unpriced_member_days"]
 
 
-# ---------------------------------------------------------------- T-CENSUS-1
-
-
 def test_t_census_1_breadth_series_and_within_month_collapse(tmp_path, monkeypatch):
     entries = [entry(f"M{k}", START) for k in (1, 2, 3)]
     for k in (4, 5, 6):
@@ -95,9 +89,6 @@ def test_t_census_1_breadth_series_and_within_month_collapse(tmp_path, monkeypat
     coverage = result["public"]["price_coverage"]
     assert coverage["member_days_total"] == 6 * SPAN - 3 * (r20 - r10)
     assert coverage["member_days_with_bar"] == coverage["member_days_total"] and coverage["member_days_missing_bar"] == 0
-
-
-# ---------------------------------------------------------------- end-to-end fixture: T-CENSUS-2, 3 and acceptance
 
 
 @pytest.fixture(scope="module")
@@ -218,9 +209,6 @@ def test_a2_end_to_end_fixture_flows_and_every_book_completes_on_one_window(e2e)
     assert set(events["return_basis"].value_counts().to_dict().values()) == {1, 2, 3}
 
 
-# ---------------------------------------------------------------- T-CENSUS-4, 5, 6
-
-
 CLEAN = {
     "in_band_years": 20.0, "holdout_end": "2000-01-31", "excluded_fraction": 0.01,
     "identity_refusal_fraction": 0.01, "off_calendar_fraction": 0.0, "calendar_covers_coverage_start": True,
@@ -257,7 +245,6 @@ def test_t_census_4_ready_caveat_and_cap_edges():
 
 
 def test_option_a_readiness_thresholds_follow_the_seal_rule():
-    """Owner decision O-3: 7 in-band years, no prior-exposure cap, and 48 IC months under Option A."""
     option_a = {**CLEAN, "in_band_years": 7.0, "holdout_end": "2020-07-31", "ic_month_supply": 48}
     readiness = derive_readiness(option_a, SEAL_RULE_OPTION_A)
     assert readiness["status"] == "ready" and readiness["failures"] == []
@@ -277,7 +264,6 @@ SHORTFALL = {**CLEAN, "in_band_years": 83 / 12, "holdout_end": "2020-07-31",
 
 
 def test_option_a_accepted_shortfall_reads_ready_with_caveats():
-    """Owner decision O-7: misses inside the accepted bounds are caveats; the registered verdicts stay visible."""
     readiness = derive_readiness(SHORTFALL, SEAL_RULE_OPTION_A)
     assert readiness["status"] == "ready_with_caveats:coverage_shortfall_accepted,holdout_breadth_after_identity"
     assert readiness["failures"] == [
@@ -348,9 +334,6 @@ def test_t_census_6_discovery_overlap_with_prior_exposures():
     assert prior_exposure_overlap([])["static_50_name_cohort"]["fraction_of_ic_months"] == 0.0
 
 
-# ---------------------------------------------------------------- T-CENSUS-7
-
-
 def test_t_census_7_eligible_unpriced_member_days_by_reason(tmp_path, monkeypatch):
     quarantined = bars(rows(400, N))
     quarantined[200] = {**quarantined[200], "low": -1.0}
@@ -370,9 +353,6 @@ def test_t_census_7_eligible_unpriced_member_days_by_reason(tmp_path, monkeypatc
     assert result["detail"]["unresolved"] == {"UNR.US#E1": 701 - I_H}
     support = json.loads((harness.snapshot_dir / "census/asset_support.json").read_text())
     assert [(pid, reason) for pid, _, reason in support["exclusions"]] == [("UNR.US#E1", "unresolved_delisting")]
-
-
-# ---------------------------------------------------------------- T-CENSUS-8
 
 
 def test_t_census_8_a_open_statuses_block_until_resumed(tmp_path, monkeypatch):
@@ -503,9 +483,6 @@ def test_t_census_8_e_persistent_provider_errors(tmp_path, monkeypatch):
     assert coverage["member_days_refused_while_dividend_evidence_unavailable"] == SPAN
 
 
-# ---------------------------------------------------------------- T-CENSUS-9
-
-
 @pytest.mark.parametrize("new_state, reason", [
     (404, "no_vendor_bars:missing_symbol"), (b"[]", "no_vendor_bars:empty_payload"), ("quarantine", "no_discovery_panel"),
 ])
@@ -528,9 +505,6 @@ def test_t_census_9_refresh_accounting(tmp_path, monkeypatch, new_state, reason)
     for key in ("eligible_member_days", "eligible_unpriced_member_days_total", "member_days_with_bar"):
         assert refreshed["public"]["price_coverage"][key] == fresh["public"]["price_coverage"][key]
     assert refreshed["public"]["retrieval"]["table_status_counts"] == fresh["public"]["retrieval"]["table_status_counts"]
-
-
-# ---------------------------------------------------------------- T-CENSUS-10
 
 
 def test_t_census_10_a_exact_repeats_collapse_in_the_seal_and_the_build(tmp_path, monkeypatch):
@@ -575,7 +549,7 @@ def test_t_census_10_b_c_d_overlap_union_degenerate_and_unparseable(tmp_path, mo
     assert coverage["eligible_member_days"] == 43 * SPAN + 7 * SPAN
     assert failing(overlap)["R-CENSUS-9"] == "blocked:unpriced_eligible_member_days"
     row_sum = 7 * SPAN + 7 * 100
-    assert not re.search(rf"\b{row_sum}\b", json.dumps(overlap["public"]))  # the per-row sum is reported nowhere
+    assert not re.search(rf"\b{row_sum}\b", json.dumps(overlap["public"]))
     extra = [entry("E00", day(500), day(500)), entry("E01", "2005/01/03")]
     _, edge = census(tmp_path, monkeypatch, "c10c", [entry(code, START) for code in members] + extra, codes)
     assert edge["public"]["identity"]["entry_refusals_by_code"] == {"degenerate_interval": 1, "entry_unparseable_date": 1}
@@ -639,7 +613,6 @@ def test_t_census_10_f_premise_exposure_and_report_header(tmp_path, monkeypatch)
 
 
 def test_t_census_9_a_stale_build_manifest_alone_refuses(tmp_path, monkeypatch):
-    """Ablation witness: the census checks the build manifest's inputs digest, not only the inventory's."""
     harness, _ = census(tmp_path, monkeypatch, "c9m", *anchors_with())
     path = harness.snapshot_dir / "membership/membership_build_manifest.json"
     manifest = json.loads(path.read_text())
@@ -660,9 +633,6 @@ def test_census_refuses_a_missing_derived_artifact(tmp_path, monkeypatch):
     with pytest.raises(SnapshotRefusal) as refused:
         run_census(harness.snapshot_dir, reports_dir=tmp_path / "r", seal_out=tmp_path / "s.json")
     assert (refused.value.code, str(refused.value)) == ("derived_artifact_missing", "derived_artifact_missing: terminal/terminal_validation.json")
-
-
-# ---------------------------------------------------------------- attempt 2 remediation (AUDIT1-M47A2-A1, AUDIT2 A2-09 (b), (d))
 
 
 def zero_turnover_code(zero_before: bool, zero_after: bool):

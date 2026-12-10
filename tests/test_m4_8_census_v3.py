@@ -1,5 +1,3 @@
-"""M4.8 Stage A: census v3 readiness, membership census, and public outputs (plan 5; T-CEN3, T-PUB-1)."""
-
 from __future__ import annotations
 
 import json
@@ -84,10 +82,10 @@ def test_t_cen3_13_combined_failures_report_the_first_in_table_order_and_list_ev
 
 def test_potentially_held_sets_carry_locks_and_halts_count_from_bar_presence():
     bars = np.ones((12, 2), dtype=bool)
-    bars[6, 0] = False            # asset 0 halts on the second execution row
-    bars[8:10, 1] = False         # asset 1 halts inside a window and resumes
+    bars[6, 0] = False
+    bars[8:10, 1] = False
     s_mask = np.zeros((12, 2), dtype=bool)
-    s_mask[3, 0] = True           # signal row of the first reset
+    s_mask[3, 0] = True
     s_mask[5, 1] = True
     held = potentially_held(s_mask, bars, [4, 6])
     assert held[4].tolist() == [True, False] and held[6].tolist() == [True, True]
@@ -210,7 +208,6 @@ DETAIL_SUMMARIES = [
 
 @pytest.mark.parametrize("summary", DETAIL_SUMMARIES, ids=[f"detail_{i}" for i in range(len(DETAIL_SUMMARIES))])
 def test_t_pub_1_census_v3_refuses_a_terminal_summary_with_per_asset_detail_or_paths(tmp_path, monkeypatch, summary):
-    # M48A-A1-M02: UNP.US is a curated-only absent member outside the vendor and requested code lists.
     harness = _census_fixture(tmp_path, monkeypatch, name="DET")
     with pytest.raises(SnapshotRefusal) as refused:
         run_census_v3(harness.snapshot_dir, terminal_summary=summary, segment_access_logs=LOGS,
@@ -257,7 +254,6 @@ def _split_volume_fixture(tmp_path, monkeypatch, name, adjusted_volume):
 
 @pytest.mark.parametrize("adjusted_volume, verdict", [(True, "consistent"), (False, "contradicted")])
 def test_census_v3_reports_the_vp1_volume_half_per_segment(tmp_path, monkeypatch, adjusted_volume, verdict):
-    # M48A-A1-A01: VP-1 on the pre side's attributed splits; the post side holds no split.
     harness = _split_volume_fixture(tmp_path, monkeypatch, f"VP{int(adjusted_volume)}", adjusted_volume)
     result = run_census_v3(harness.snapshot_dir, terminal_summary={"residual_count": 0}, segment_access_logs=LOGS,
                            reports_dir=tmp_path / "reports")
@@ -303,7 +299,6 @@ UNAPPROVED_SUMMARIES = [
 @pytest.mark.parametrize("summary", SEAT1_REPRODUCTIONS + UNAPPROVED_SUMMARIES,
                          ids=["raw_vendor_row", "terminal_row"] + [f"unapproved_{i}" for i in range(len(UNAPPROVED_SUMMARIES))])
 def test_t_pub_1_fields_outside_the_approved_schema_refuse_before_any_write(tmp_path, monkeypatch, summary):
-    # M48A-A1-M02 round 2 (Seat 1 reproductions) and A2-R2-ADV-1 (Seat 2 key channel).
     harness = _census_fixture(tmp_path, monkeypatch, name="SCH")
     with pytest.raises(SnapshotRefusal) as refused:
         run_census_v3(harness.snapshot_dir, terminal_summary=summary, segment_access_logs=LOGS,

@@ -1,9 +1,3 @@
-"""Generate a concise repository map for Codex handoffs.
-
-The script reads repository paths and writes only docs/repo_map.md. It skips
-cache/build directories, generated reports, and large artifacts by default.
-"""
-
 from __future__ import annotations
 
 import os

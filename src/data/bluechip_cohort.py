@@ -22,8 +22,6 @@ BENCHMARK_SYMBOL = "SPY.US"
 
 
 def get_bluechip_50_symbols() -> list[str]:
-    """Return a copy of the static 50-stock blue-chip diagnostic cohort."""
-
     return list(BLUECHIP_50_COHORT)
 
 

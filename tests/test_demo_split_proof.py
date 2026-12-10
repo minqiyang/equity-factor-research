@@ -1,5 +1,3 @@
-"""Consume the immutable split golden through both synthetic demo pipelines."""
-
 from copy import deepcopy
 from dataclasses import asdict, replace
 import hashlib
@@ -29,7 +27,6 @@ def consumer(request, monkeypatch, tmp_path):
     golden_bytes = GOLDEN_PATH.read_bytes()
     golden = json.loads(golden_bytes)
     inputs = golden["inputs"]
-    # Four warm-up/deployment rows precede the golden's April 1-2 interval.
     dates = pd.bdate_range("2026-03-26", "2026-04-06", name="observed_date")
     prices = pd.DataFrame(
         {asset: row["start_anchor"] for asset, row in inputs["adjusted"].items()},
@@ -56,7 +53,6 @@ def consumer(request, monkeypatch, tmp_path):
     else:
         config = replace(module.FROZEN_CONFIG, **overrides)
         run = module.run_synthetic_multifactor_backtest_demo
-        # Select both assets while exercising the actual preprocessing/combine path.
         factors = {
             name: pd.DataFrame({"T000": 2.0, "T001": 1.0}, index=dates)
             for name in module.FACTOR_NAMES
@@ -92,7 +88,6 @@ def test_split_economics_and_metadata_equivalence(consumer, raw, event_kind):
     previous_date = prices.index[prices.index.get_loc(event_date) - 1]
     if raw:
         for asset, held_return in forbidden["raw_held_returns"].items():
-            # The golden's raw move implies 100 -> 50 for T000; T001 stays 100.
             prices.loc[prices.index < event_date, asset] = (
                 inputs["adjusted"][asset]["end_anchor"] / (1.0 + held_return)
             )
@@ -123,7 +118,6 @@ def test_split_economics_and_metadata_equivalence(consumer, raw, event_kind):
     assert result.timing_ledger == baseline.timing_ledger
 
     tolerance = dict(rel=expected["rel_tol"], abs=expected["abs_tol"])
-    # Initial cash deployment occurs strictly before the event's held interval.
     deployment = result.turnover[result.turnover > 0].index[0]
     assert deployment < previous_date < event_date
     assert result.turnover.loc[deployment] == pytest.approx(1.0, **tolerance)
@@ -157,7 +151,6 @@ def test_split_economics_and_metadata_equivalence(consumer, raw, event_kind):
         oracle = forbidden[f"raw_{key}"] if raw else expected[key]
         assert value == pytest.approx(oracle, **tolerance), key
         if raw:
-            # Every adjusted economics assertion detects the raw contamination.
             with pytest.raises(AssertionError):
                 assert value == pytest.approx(expected[key], **tolerance), key
     assert result.returns.loc[event_date] == pytest.approx(
@@ -168,7 +161,6 @@ def test_split_economics_and_metadata_equivalence(consumer, raw, event_kind):
     assert kwargs["attempt_log_path"].read_bytes().startswith(prior_log)
     assert [row["status"] for row in records] == ["started", "success"] * 2
     assert [row["attempt_id"] for row in records] == [1, 1, 2, 2]
-    # Persist the oracle comparison beside each test's retained diagnostic attempts.
     (kwargs["report_path"].parent / "split_evidence.json").write_text(json.dumps({
         "golden_sha256": hashlib.sha256(GOLDEN_PATH.read_bytes()).hexdigest(),
         "case": "raw_contamination" if raw else "adjusted",

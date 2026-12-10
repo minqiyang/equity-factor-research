@@ -1,7 +1,3 @@
-"""Guards: the twelve research-safety invariants R1-R12 as one plate of glyphs (illustration, not data).
-
-Each glyph has exactly one accent mark, at the point where its rule bites.
-"""
 import math
 
 import bm
@@ -10,38 +6,35 @@ from art import (DASH_OPEN, MARGIN, SIZE_LABEL, SIZE_NOTE, SW_HAIR, SW_MARK, SW_
 W = 1200
 COLS = 6
 X0, X1 = MARGIN, W - MARGIN
-CW = (X1 - X0) / COLS          # 184 px a column; glyph and labels start on the column line
-S = 80                         # glyph box
-TOP = 40                       # first glyph top
+CW = (X1 - X0) / COLS
+S = 80
+TOP = 40
 WORD = SIZE_NOTE               # word label size: at 15 "every trial counted" runs into "honest claims"
-NUM_GAP = 30                   # glyph bottom to the R-number baseline
-LINE = 20                      # R-number baseline to the word baseline
-RULE_GAP = 22                  # word baseline to the rule under the row
-ROW = S + NUM_GAP + LINE + RULE_GAP + 32     # 184: 32 from a rule to the next glyph top
+NUM_GAP = 30
+LINE = 20
+RULE_GAP = 22
+ROW = S + NUM_GAP + LINE + RULE_GAP + 32
 LAST_RULE = TOP + ROW + S + NUM_GAP + LINE + RULE_GAP
-H = -(-(LAST_RULE + 4 + 40) // 8) * 8        # bottom rule ticks end 4 below it
-R = 3.5                        # glyph dot radius
-HATCH = [5 + 8 * i for i in range(9)]        # hatch feet 5..69, heads to 75: centred on 40
+H = -(-(LAST_RULE + 4 + 40) // 8) * 8
+R = 3.5
+HATCH = [5 + 8 * i for i in range(9)]
 
 
-# glyphs, each drawn in an 80 x 80 box at the origin -------------------------------------------------------------
 def g_timing(d):
-    """R1: days known before the decision sit left of the wall; after it the axis is not read."""
     y = 48
     d.line(0, y, 48, y, "mute", SW_HAIR)
     for x in (8, 22, 36):
         d.circle(x, y, R, "ink")
     d.line(48, 14, 48, 74, "accent", SW_MARK)
-    d.line(52, y, 80, y, "mute", SW_HAIR, extra=DASH_OPEN)     # no head: unlike R12, nothing goes on
+    d.line(52, y, 80, y, "mute", SW_HAIR, extra=DASH_OPEN)
 
 
 def g_universe(d):
-    """R2: a member that later left is a ring, but it stays in the grid."""
     for c in range(4):
         for r in range(4):
             x, y = 10 + 20 * c, 10 + 20 * r
             if (c, r) == (2, 1):
-                d.circle(x, y, R - SW_MARK / 2, "accent", stroke=True, sw=SW_MARK)    # outer edge = R
+                d.circle(x, y, R - SW_MARK / 2, "accent", stroke=True, sw=SW_MARK)
             else:
                 d.circle(x, y, R, "ink")
 
@@ -52,14 +45,12 @@ def _branch(sign, a=7):
 
 
 def g_identity(d):
-    """R3: two securities come close (one ticker) but their lines are never joined."""
     d.path(_branch(-1), "ink", SW_MARK)
     d.path(_branch(1), "ink", SW_MARK)
     d.line(31, 40, 49, 40, "accent", SW_MARK)
 
 
 def g_disappearance(d):
-    """R4: a held long that fails, or leaves for an unknown cause, falls to the floor, −100%."""
     floor = 66
     d.line(0, floor, 80, floor, "mute", SW_HAIR)
     for x in HATCH:
@@ -77,7 +68,6 @@ def _curve(x):
 
 
 def g_basis(d):
-    """R5: one total-return line; the copy that adds the dividends again is refused (dashed)."""
     xs = list(range(2, 79))
     steps, rise = (26, 52), 10
     first = steps[0]
@@ -95,8 +85,7 @@ def g_basis(d):
 
 
 def g_missing(d):
-    """R6: a missing value stays a typed blank, and every window that touches it is blanked too."""
-    top, bot = 6, 22               # five square 16 px cells; the outer stroke stays inside the box
+    top, bot = 6, 22
     edges = [0.75, 16, 32, 48, 64, 79.25]
     d.path(f"M{edges[0]} {top} H{edges[-1]} V{bot} H{edges[0]} Z", "ink", SW_MARK)
     for x in edges[1:-1]:
@@ -109,7 +98,6 @@ def g_missing(d):
             d.line(cx + 4, cy - 4, cx - 4, cy + 4, "accent", SW_MARK)
         else:
             d.circle(cx, cy, R, "ink")
-    # two-cell windows: valid, blanked (touches the x), valid
     for (a, b), y, blank in (((0, 2), 42, False), ((1, 3), 56, True), ((3, 5), 70, False)):
         x1, x2 = edges[a], edges[b]
         cls = "mute" if blank else "ink"
@@ -119,7 +107,6 @@ def g_missing(d):
 
 
 def g_volume(d):
-    """R7: at a split the price halves and the volume doubles; price x volume is two equal cells on each side."""
     g = 74
     d.line(0, g, 80, g, "mute", SW_HAIR)
     d.path(f"M2 {g} V24 H22 V{g}", "ink", SW_MARK)
@@ -130,7 +117,6 @@ def g_volume(d):
 
 
 def g_costs(d):
-    """R8: the cost is cut from the top of the result before it is shown."""
     g = 74
     d.line(0, g, 80, g, "mute", SW_HAIR)
     d.rect(22, 16, 36, 18, "accentwash")
@@ -139,7 +125,6 @@ def g_costs(d):
 
 
 def g_trials(d):
-    """R9: every run is a line in the ledger, and the ledger is locked."""
     for y in range(12, 69, 14):
         d.line(0, y, 5, y, "mute", SW_MARK)
         d.line(11, y, 50, y, "ink", SW_MARK)
@@ -148,7 +133,6 @@ def g_trials(d):
 
 
 def g_claims(d):
-    """R10: the estimate and its interval stay under the evidence ceiling."""
     c = 14
     for x in HATCH:
         d.line(x, c - 1, x + 6, c - 8, "mute", SW_HAIR)
@@ -160,7 +144,6 @@ def g_claims(d):
 
 
 def g_privacy(d):
-    """R11: rows never leave the frame; only their sum crosses it, as one public point."""
     ys = (10, 25, 40, 55, 70)
     d.path("M0.5 0.5 H42 V79.5 H0.5 Z", "mute", SW_HAIR, extra=DASH_OPEN)
     for y in ys:
@@ -174,7 +157,6 @@ def g_privacy(d):
 
 
 def g_trading(d):
-    """R12: the arrow toward an order ends at a stop."""
     d.line(4, 40, 50, 40, "ink", SW_MARK)
     arrow_head(d, 57, 40, "right", "ink")
     d.line(68, 20, 68, 60, "accent", SW_WALL)
@@ -195,7 +177,7 @@ def build():
         row, col = divmod(i, COLS)
         x = X0 + col * CW
         y = TOP + row * ROW
-        assert bm.width(label, WORD) <= CW - 12, label     # 12 px clear of the next column
+        assert bm.width(label, WORD) <= CW - 12, label
         d.add(f'<g transform="translate({x:.2f} {y:.2f})">')
         glyph(d)
         d.add("</g>")

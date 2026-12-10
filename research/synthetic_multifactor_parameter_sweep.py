@@ -1,11 +1,3 @@
-"""Synthetic-only multi-factor parameter sweep.
-
-This script runs a small deterministic grid of synthetic combined-score
-backtest configurations. It is a sensitivity-reporting smoke test only: no real
-market data is fetched, no brokerage or live-trading functionality is added,
-and no profitability claim is made.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -58,8 +50,6 @@ WEIGHT_SETS: dict[str, dict[str, float]] = {
 
 @dataclass(frozen=True)
 class SyntheticParameterSweepConfig:
-    """Configuration for the deterministic synthetic parameter sweep."""
-
     factor_seed: int = 20260528
     price_seed: int = 20260529
     asset_count: int = 12
@@ -81,8 +71,6 @@ class SyntheticParameterSweepConfig:
 
 @dataclass(frozen=True)
 class SyntheticParameterSweepResult:
-    """Container for synthetic parameter sweep outputs."""
-
     results: pd.DataFrame
     timing_evidence: dict[str, dict[str, object]]
     report_path: Path
@@ -96,8 +84,6 @@ def run_synthetic_multifactor_parameter_sweep(
     experiment_log_path: Path | None = None,
     update_registry: bool = True,
 ) -> SyntheticParameterSweepResult:
-    """Run the synthetic parameter sweep and write report/log outputs."""
-
     _validate_config(config)
     experiment_log_path = resolve_experiment_log_path(
         report_path,
@@ -195,8 +181,6 @@ def write_report(
     config: SyntheticParameterSweepConfig,
     result: SyntheticParameterSweepResult,
 ) -> None:
-    """Write a Markdown report containing every synthetic sweep case."""
-
     result.report_path.parent.mkdir(parents=True, exist_ok=True)
     first_case_id = sorted(result.timing_evidence)[0]
     sharpe_metadata = result.timing_evidence[first_case_id]["sharpe_metadata"]
@@ -277,8 +261,6 @@ def write_sweep_experiment_log(
     config: SyntheticParameterSweepConfig,
     result: SyntheticParameterSweepResult,
 ) -> dict[str, object]:
-    """Write a deterministic JSON log for the full synthetic sweep."""
-
     first_case_id = sorted(result.timing_evidence)[0]
     common_timing_metadata = result.timing_evidence[first_case_id]["metadata"]
     common_sharpe_metadata = result.timing_evidence[first_case_id][
@@ -607,8 +589,6 @@ def main(
     experiment_log_path: Path | None = None,
     update_registry: bool = True,
 ) -> None:
-    """Run the default synthetic parameter sweep."""
-
     run_synthetic_multifactor_parameter_sweep(
         report_path=report_path,
         experiment_log_path=experiment_log_path,

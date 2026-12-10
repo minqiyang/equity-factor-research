@@ -1,28 +1,3 @@
-"""Committed synthetic end-to-end snapshot fixture for M4.7 stage a-2 (plan 7.2 a-2 acceptance).
-
-``build_vendor`` returns the fake vendor: components JSON, symbol lists, the
-index calendar, and per-code ``eod``, ``splits``, and ``div`` responses.
-``run_pipeline`` drives the merged a-1 retrieval module, the seal script, the
-universe build, the terminal tooling, the common support, and the census, so
-the fixture flows from components JSON to a confirmed seal. Rows are positions
-on ``m4_7_snapshot_support.CAL``; ``I_H = 152`` is the first discovery row and
-``D0 = 412``.
-
-The fixture carries every case the a-2 acceptance row names: one cash, one
-stock at lag 0, one stock at lag -1, one mixed, and one evidenced-worthless
-event; a rename under each vendor behavior with its re-keyed candidate; a
-two-episode code with a split only in its second episode; post-final-bar
-splits under each convention on one- and two-episode codes; an omitted split;
-a reverse split cancelled by a dividend; dividends carried back without a
-split; an undeclared and an unapplied in-span split; prior-close dividends;
-same-pair split and distribution cases; repeated small undeclared steps; an
-exact repeat and a genuine overlap; one episode with two exit classes; a
-delisted member on a reused listed code; a 404 member; a member whose reused
-code trades years later; a persistent split provider error; an episode ending
-in the holdout decade with a later discovery split; an episode continuous
-across ``holdout_end``; and two joiners whose only missing bar precedes their first reset.
-"""
-
 from __future__ import annotations
 
 import json
@@ -60,7 +35,6 @@ def anchor_close(k: int):
 
 
 def _dividend_factor(close, dividend_rows, rate=0.01):
-    """Prior-close factors: ``D(t)`` and the per-row amounts ``rate * close(t - 1)``."""
     amounts = {d: rate * close(d - 1) for d in dividend_rows}
 
     def factor(r):
@@ -74,7 +48,6 @@ def _dividend_factor(close, dividend_rows, rate=0.01):
 
 
 def scenario() -> dict[str, Any]:
-    """Entries, symbol lists, and per-code responses as plain Python values."""
     entries: list[dict[str, Any]] = []
     codes: dict[str, tuple[Any, Any, Any]] = {}
 
@@ -180,7 +153,6 @@ def scenario() -> dict[str, Any]:
 
 
 def perturb_holdout_rows(codes: dict[str, tuple[Any, Any, Any]]) -> dict[str, tuple[Any, Any, Any]]:
-    """Change every holdout-dated value; make one price, one split ratio, and one dividend value invalid."""
     holdout_end = CAL[I_H]
     changed = {}
     for code, (eod, splits, dividends) in codes.items():
@@ -216,8 +188,6 @@ def build_vendor(*, perturb_holdout: bool = False, perturb_discovery: bool = Fal
 
 
 def curated_rows() -> list[dict[str, str]]:
-    """The fixture's curated terminal evidence, as a curator would enter it from public documents."""
-
     def row(code, kind, lag, **terms):
         last = TARGETS[code][0] if code in TARGETS else 700
         s = last + 1
@@ -241,7 +211,6 @@ def curated_rows() -> list[dict[str, str]]:
 
 
 def retrieve(harness: Harness, consideration_file: Path, calendar_source: str = DEFAULT_CALENDAR_SOURCE) -> None:
-    """Retrieval through the seal: ``components``, ``symbols``, seal, ``calendar``, and the three tables."""
     assert harness.run("components") == 0 and harness.run("symbols") == 0
     seal_snapshot(harness.snapshot_dir, sealing_actor="coordinator", authorization_reference="fixture-log-entry",
                   clock=harness.clock, calendar_source=calendar_source)
@@ -256,7 +225,6 @@ def retrieve(harness: Harness, consideration_file: Path, calendar_source: str = 
 
 
 def downstream(snapshot_dir: Path, out: Path) -> dict[str, Any]:
-    """Universe build, terminal tooling, common support, and census on a retrieved snapshot."""
     build = build_universe(snapshot_dir)
     write_template(snapshot_dir)
     template = pd.read_csv(snapshot_dir / "terminal/terminal_evidence_template.csv", dtype=str, keep_default_na=False)
@@ -272,7 +240,6 @@ def downstream(snapshot_dir: Path, out: Path) -> dict[str, Any]:
 
 
 def run_pipeline(base: Path, monkeypatch, *, perturb_holdout: bool = False, perturb_discovery: bool = False) -> dict[str, Any]:
-    """Run the fixture end to end under ``base``; every run uses the same frozen clock sequence."""
     monkeypatch.setattr(holdout_partition, "BAND", BAND)
     monkeypatch.setattr(holdout_partition, "HARD_BAND", HARD_BAND)
     base.mkdir(parents=True, exist_ok=True)

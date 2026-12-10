@@ -36,7 +36,6 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        # Four disjoint shards; tests/test_ci_workflow.py checks that each test file runs in exactly one.
         lane: [runner-v3, m4-pipelines, core, diagnostics]
     # Repository tests use committed synthetic fixtures only.
     # This job is not result-bearing and does not read a private panel.
@@ -127,8 +126,6 @@ jobs:
               ;;
             *) exit 2 ;;
           esac
-          # A docs-only change skips the tests marked slow. Every test file outside the core lane is
-          # marked slow, which tests/test_ci_workflow.py checks.
           marker=()
           if [ "$CHANGE_SCOPE" = docs-only ]; then
             if [ "$CI_LANE" != core ]; then
@@ -137,7 +134,6 @@ jobs:
             fi
             marker=(-m "not slow")
           fi
-          # loadgroup keeps each xdist_group (an expensive shared fixture) on one worker.
           /usr/bin/time -v -o "$RUNNER_TEMP/ci-evidence/pytest-resource.txt" \
             python -m pytest -q -n auto --dist loadgroup \
             --max-worker-restart=0 --durations=50 --durations-min=0.1 \

@@ -1,12 +1,3 @@
-"""Non-executing LEAN smoke-test scaffold.
-
-This module is deliberately metadata-only. It is not a runnable QuantConnect
-algorithm, does not import the LEAN runtime, does not read credentials, does
-not fetch data, and does not submit simulated portfolio targets. A later PR
-may translate this reviewed scaffold into a runnable LEAN backtest after the
-static guardrails and timing contract are accepted.
-"""
-
 from dataclasses import dataclass
 from typing import Final
 
@@ -17,8 +8,6 @@ SCAFFOLD_STATUS: Final[str] = "non_executing_design_review_only"
 
 @dataclass(frozen=True)
 class LeanSmokeTestConfig:
-    """Configuration fields a future LEAN smoke test must record."""
-
     start_year: int = 2018
     start_month: int = 1
     start_day: int = 1
@@ -74,8 +63,6 @@ GUARDRAILS: Final[tuple[str, ...]] = (
 def describe_smoke_test_scope(
     config: LeanSmokeTestConfig = LeanSmokeTestConfig(),
 ) -> dict[str, object]:
-    """Return review metadata without running LEAN or calculating a signal."""
-
     return {
         "status": SCAFFOLD_STATUS,
         "is_executable_lean_algorithm": IS_EXECUTABLE_LEAN_ALGORITHM,

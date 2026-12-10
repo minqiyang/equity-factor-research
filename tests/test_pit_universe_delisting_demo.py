@@ -1,5 +1,3 @@
-"""Complete synthetic comparison, failure retention, and report reproduction."""
-
 import json
 
 import pandas as pd

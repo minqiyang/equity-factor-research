@@ -138,8 +138,6 @@ def test_icir_weighted_composite_hand_calculated() -> None:
     factor_a = _panel({"AAA": [1.0, 3.0], "BBB": [3.0, 1.0]})
     factor_b = _panel({"AAA": [10.0, 30.0], "BBB": [30.0, 10.0]})
 
-    # Factor A has higher ICIR (mean=0.10, std=0.02 -> ICIR=5.0)
-    # Factor B has lower ICIR (mean=0.05, std=0.05 -> ICIR=1.0)
     ic_df = pd.DataFrame(
         {
             "fa": [0.08, 0.10, 0.12, 0.09, 0.11],
@@ -154,25 +152,21 @@ def test_icir_weighted_composite_hand_calculated() -> None:
 
 def test_icir_weighted_composite_rejects_insufficient_periods_or_zero_std() -> None:
     factor_a = _panel({"AAA": [1.0], "BBB": [3.0]})
-    # 4 periods < min_ic_periods=5
     short_ic = pd.DataFrame({"fa": [0.1, 0.2, 0.3, 0.4]})
     with pytest.raises(ValueError, match="valid IC periods"):
         icir_weighted_composite([factor_a], short_ic, min_ic_periods=5)
 
-    # Constant IC -> zero std
     constant_ic = pd.DataFrame({"fa": [0.1, 0.1, 0.1, 0.1, 0.1]})
     with pytest.raises(ValueError, match="zero or undefined IC standard deviation"):
         icir_weighted_composite([factor_a], constant_ic, min_ic_periods=5)
 
 
 def test_correlation_discounted_composite_discounts_collinear_factors() -> None:
-    # 3 factors: factor_a and factor_b are identical (corr = 1.0), factor_c is orthogonal
     factor_a = _panel({"AAA": [1.0, 2.0], "BBB": [2.0, 1.0]})
     factor_b = _panel({"AAA": [1.0, 2.0], "BBB": [2.0, 1.0]})
     factor_c = _panel({"AAA": [1.0, 1.0], "BBB": [2.0, 2.0]})
 
     ic_weights = [0.1, 0.1, 0.1]
-    # Correlation matrix where a and b are highly correlated (0.95), c is uncorrelated (0.0)
     corr = pd.DataFrame(
         [
             [1.0, 0.95, 0.0],
@@ -455,4 +449,3 @@ def test_realized_ic_history_refuses_out_of_panel_ic_timestamps_before_panel_sta
     )
     assert len(admitted) == 1
     assert admitted.index[0] == pd.Timestamp("2021-01-12")
-

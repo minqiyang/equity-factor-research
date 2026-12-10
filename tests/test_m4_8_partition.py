@@ -1,9 +1,3 @@
-"""M4.8 Stage A: partition rule v2, per-side discovery files, and the seal carry (plan 2.2; T-PART, T-SEAL3).
-
-Every rule v2 snapshot is written by the real retrieval path from the fake
-vendor on the 2018-2021 calendar (``tests/m4_8_snapshot_support.py``).
-"""
-
 from __future__ import annotations
 
 import json
@@ -74,9 +68,6 @@ def _v2_harness(tmp_path, monkeypatch, codes, name="V2", entries=None):
         harness.vendor.code(code, *spec) if isinstance(spec, tuple) else harness.vendor.code(code, spec)
     harness.retrieve()
     return harness
-
-
-# ---------------------------------------------------------------- T-PART
 
 
 def test_t_part_1_boundary_rows_classify_for_price_split_and_dividend_rows(tmp_path, monkeypatch):
@@ -189,9 +180,6 @@ def test_partition_rule_dispatch_refuses_ambiguous_or_mismatched_seals(tmp_path,
     assert "partition_rule" not in v1.manifest()["snapshot"]
 
 
-# ---------------------------------------------------------------- T-SEAL3
-
-
 def test_t_seal3_1_carry_record_comes_from_seal_v1_bytes_and_verifies_the_bound_hashes(tmp_path, monkeypatch):
     seal_v1 = json.loads(_docs(SEAL_V1_DOCS_PATH))
     assert {key: seal_v1[key] for key in SEAL_V1_WINDOW} == SEAL_V1_WINDOW
@@ -233,7 +221,6 @@ def test_t_seal3_2_count_based_window_derivation_on_a_carried_seal_refuses(tmp_p
         with pytest.raises(SnapshotRefusal) as refused:
             call()
         assert refused.value.code == "seal_window_recompute_forbidden"
-    # Curated counts that would move a count-derived start earlier leave the carried window untouched.
     write_curated(snap / "membership", supplement=[
         {"supplement_id": f"MS-{i}", "action": "absent_member_add", "code": f"Z{i:03d}.US", "start_date": "2011-01-03",
          "source_kind": "sec_filing", "source_locator": "x"} for i in range(5)])
@@ -266,7 +253,6 @@ def test_t_part_4_poisoned_holdout_files_leave_stage_a_outputs_byte_identical(tm
         files.update({p.relative_to(snap).as_posix(): p.read_bytes() for p in sorted((snap / "panel").rglob("*.parquet"))})
         census = membership_census(Snapshot.open(snap), m4_8_membership.read_curated(snap / "membership"))
         files["membership_census"] = json.dumps(census["public"], sort_keys=True).encode()
-        # A2-ADV-4: census v3 is outcome-blind to holdout files as well.
         v3 = run_census_v3(snap, terminal_summary={"residual_count": 0}, reports_dir=tmp_path / "reports",
                            segment_access_logs={"pre": ["discovery_pre"], "post": ["discovery_post"]})
         files["census_v3_public"] = (tmp_path / "reports" / "m4_8_coverage_census_v3.json").read_bytes()
@@ -288,8 +274,6 @@ def test_t_part_4_poisoned_holdout_files_leave_stage_a_outputs_byte_identical(tm
     build_universe(snap, date(2018, 6, 29))
     assert outputs() == before
 
-
-# ---------------------------------------------------------------- T-RET3-1
 
 M47_ARTIFACT_SHA256 = {
     "docs/preregistrations/m4_7_holdout_seal_v1.json": "b7f9380fa5f128c65966a2984f2a81b635b3f3777f32878270fc977a93bff506",

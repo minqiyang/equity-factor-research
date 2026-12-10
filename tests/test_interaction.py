@@ -24,7 +24,6 @@ def _panel(values: dict[str, list[float]], *, start: str = "2024-01-01") -> pd.D
 
 
 def test_factor_product_interaction_hand_calculated() -> None:
-    # 2 dates, 3 assets
     factor_a = _panel({"AAA": [1.0, 10.0], "BBB": [2.0, 20.0], "CCC": [3.0, 30.0]})
     factor_b = _panel({"AAA": [3.0, 30.0], "BBB": [2.0, 20.0], "CCC": [1.0, 10.0]})
 
@@ -52,17 +51,11 @@ def test_factor_product_interaction_preserves_nans() -> None:
 
 
 def test_conditional_factor_rank_hand_calculated() -> None:
-    # 1 date, 6 assets, 2 bins of 3 assets each
     dates = pd.date_range("2024-01-01", periods=1)
-    # Conditioning factor separates into 2 bins:
-    # Bin 0: A1, A2, A3 (values 1, 2, 3)
-    # Bin 1: B1, B2, B3 (values 10, 20, 30)
     cond = pd.DataFrame(
         {"A1": [1.0], "A2": [2.0], "A3": [3.0], "B1": [10.0], "B2": [20.0], "B3": [30.0]},
         index=dates,
     )
-    # Target factor within Bin 0 has values 30, 10, 20 -> ranks: A2=0.0, A3=0.5, A1=1.0
-    # Target factor within Bin 1 has values 200, 300, 100 -> ranks: B3=0.0, B1=0.5, B2=1.0
     target = pd.DataFrame(
         {"A1": [30.0], "A2": [10.0], "A3": [20.0], "B1": [200.0], "B2": [300.0], "B3": [100.0]},
         index=dates,
@@ -85,10 +78,10 @@ def test_factor_quadrant_interaction_hand_calculated() -> None:
 
     result = factor_quadrant_interaction(fa, fb, threshold_a=0.0, threshold_b=0.0)
 
-    assert result.loc[dates[0], "Q1"] == 1.0   # Concordant High
-    assert result.loc[dates[0], "Q2"] == -1.0  # Concordant Low
-    assert result.loc[dates[0], "Q3"] == 0.5   # Discordant A-High / B-Low
-    assert result.loc[dates[0], "Q4"] == -0.5  # Discordant A-Low / B-High
+    assert result.loc[dates[0], "Q1"] == 1.0
+    assert result.loc[dates[0], "Q2"] == -1.0
+    assert result.loc[dates[0], "Q3"] == 0.5
+    assert result.loc[dates[0], "Q4"] == -0.5
 
 
 def test_interaction_lookahead_free() -> None:

@@ -1,11 +1,3 @@
-"""Synthetic SEC inputs for the Milestone 5 step 4b tests.
-
-Companyfacts documents are built in memory in the SEC JSON layout: one 10-K a year per company, filed in
-March, with its prior-year comparatives, a dei cover share count, and frame, fy, and fp fields the rule must
-ignore. The CIK map follows the data-build columns. Every value is synthetic; no test reads the SEC cache,
-a snapshot row, or the network.
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -23,10 +15,10 @@ import research.m5_step4b_data as dm
 YEARS = range(2007, 2017)
 CIK_OF = {asset: 1000 + k for k, asset in enumerate(fx.ASSETS)}
 UNMAPPED, AMBIGUOUS, MULTI, ABSENT = fx.ASSETS[1], fx.ASSETS[2], (fx.ASSETS[3], fx.ASSETS[4]), fx.ASSETS[5]
-NO_GP = fx.ASSETS[6]              # reports Revenues and CostOfRevenue instead of GrossProfit
+NO_GP = fx.ASSETS[6]
 BANK = fx.ASSETS[7]               # Revenues only: GP_AT_AF is concept_missing
 FALLBACK_SHARES = fx.ASSETS[8]    # no dei cover count: CommonStockSharesOutstanding at E*
-NEGATIVE_BE = fx.ASSETS[9]        # BE <= 0 in some years
+NEGATIVE_BE = fx.ASSETS[9]
 
 
 def accn(cik: int, year: int, seq: int = 1) -> str:
@@ -54,8 +46,6 @@ def fy(year: int) -> tuple[str, str]:
 
 
 def company(asset: str, filed: dict[int, str] | None = None) -> dict[str, Any]:
-    """Annual 10-Ks for ``YEARS`` with comparatives; ``filed`` overrides a fiscal year's filing date."""
-
     k = fx.ASSETS.index(asset)
     cik = CIK_OF[asset]
     rng = np.random.default_rng(100 + k)
@@ -71,7 +61,7 @@ def company(asset: str, filed: dict[int, str] | None = None) -> dict[str, Any]:
     for y in YEARS:
         year_filed = (filed or {}).get(y, f"{y + 1}-03-{1 + k % 20:02d}")
         a = accn(cik, y + 1)
-        for yy in (y - 1, y):                                     # the filing year and its comparative
+        for yy in (y - 1, y):
             if yy not in se:
                 continue
             start, end = fy(yy)
@@ -109,8 +99,6 @@ def identity() -> pd.DataFrame:
 
 
 def sec_inputs(overrides: dict[str, dict[str, Any]] | None = None) -> s4b.SecInputs:
-    """``overrides`` maps an asset to a replacement companyfacts document."""
-
     table = identity()
     facts: dict[int, sig.CompanyFacts | None] = {}
     for row in table.to_dict(orient="records"):
@@ -126,8 +114,6 @@ def sec_inputs(overrides: dict[str, dict[str, Any]] | None = None) -> s4b.SecInp
 
 
 def public9() -> s4.PublicInputs:
-    """The step 4 synthetic public inputs plus be_me, ni_me, gp_at and the Value and Quality class returns."""
-
     public = fx.public()
     rng = np.random.default_rng(21)
     months = public.jkp.index

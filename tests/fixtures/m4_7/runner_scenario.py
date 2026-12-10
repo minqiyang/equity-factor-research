@@ -74,7 +74,6 @@ def _bars(row_ids, close, volume=None) -> list[dict[str, Any]]:
 
 
 def scenario() -> dict[str, Any]:
-    """Entries and per-code responses as plain Python values."""
     entries: list[dict[str, Any]] = []
     codes: dict[str, tuple[Any, Any, Any]] = {}
     everything = range(N)
@@ -117,8 +116,6 @@ def build_vendor() -> Vendor:
 
 
 def curated_rows() -> list[dict[str, str]]:
-    """Curated terminal evidence for the four deals and the rename; UNRES stays uncurated."""
-
     def row(code, kind, lag, **terms):
         s = LAST_BAR[code] + 1
         base = dict.fromkeys(EVIDENCE_COLUMNS, "")
@@ -139,7 +136,6 @@ def curated_rows() -> list[dict[str, str]]:
 
 
 def downstream(snapshot_dir: Path, out: Path) -> dict[str, Any]:
-    """Universe build, terminal curation and projection, and the census on a retrieved snapshot."""
     build = build_universe(snapshot_dir)
     template = write_template(snapshot_dir)
     curated = {r["permanent_id"]: r for r in curated_rows()}
@@ -155,7 +151,6 @@ def downstream(snapshot_dir: Path, out: Path) -> dict[str, Any]:
 
 
 def run_pipeline(base: Path, monkeypatch) -> dict[str, Any]:
-    """Retrieve, seal, build, curate, project, and run the census under ``base`` with a frozen clock."""
     monkeypatch.setattr(holdout_partition, "BAND", BAND)
     monkeypatch.setattr(holdout_partition, "HARD_BAND", HARD_BAND)
     base.mkdir(parents=True, exist_ok=True)
@@ -168,7 +163,6 @@ def run_pipeline(base: Path, monkeypatch) -> dict[str, Any]:
 
 
 def registration(result: dict[str, Any], *, o3: str = "proceed_as_registered") -> dict[str, Any]:
-    """The Appendix C document for the fixture snapshot: the registered protocol plus the census values."""
     public, census = result["census"]["public"], result["census"]
     identity = public["snapshot_identity"]
     support = json.loads((result["snapshot"] / "census/asset_support.json").read_text())
@@ -202,7 +196,6 @@ def registration(result: dict[str, Any], *, o3: str = "proceed_as_registered") -
 
 
 def write_registration(doc: dict[str, Any], path: Path) -> str:
-    """Write the registration and return its SHA-256."""
     payload = (json.dumps(doc, sort_keys=True, indent=2) + "\n").encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(payload)

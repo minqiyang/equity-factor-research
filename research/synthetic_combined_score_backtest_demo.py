@@ -1,11 +1,3 @@
-"""Synthetic combined-score backtest smoke demo.
-
-This script connects deterministic synthetic factor panels to the existing
-long-only backtester as a workflow smoke test. It does not use real market
-data, connect to a broker, place orders, support live trading, or make a
-profitability claim.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -47,8 +39,6 @@ DEFAULT_EXPERIMENT_LOG_PATH = (
 
 @dataclass(frozen=True)
 class SyntheticCombinedScoreBacktestConfig:
-    """Configuration for the synthetic combined-score backtest smoke test."""
-
     factor_seed: int = 20260528
     price_seed: int = 20260529
     asset_count: int = 12
@@ -74,8 +64,6 @@ class SyntheticCombinedScoreBacktestConfig:
 
 @dataclass(frozen=True)
 class SyntheticCombinedScoreBacktestResult:
-    """Container for synthetic combined-score smoke-test outputs."""
-
     prices: pd.DataFrame
     raw_factors: dict[str, pd.DataFrame]
     winsorized_factors: dict[str, pd.DataFrame]
@@ -92,8 +80,6 @@ class SyntheticCombinedScoreBacktestResult:
 def generate_synthetic_prices(
     config: SyntheticCombinedScoreBacktestConfig = SyntheticCombinedScoreBacktestConfig(),
 ) -> pd.DataFrame:
-    """Generate deterministic synthetic prices with date/asset factor alignment."""
-
     _validate_config(config)
 
     rng = np.random.default_rng(config.price_seed)
@@ -116,8 +102,6 @@ def build_synthetic_equal_weight_benchmark(
     *,
     starting_price: float,
 ) -> pd.Series:
-    """Build a synthetic equal-weight benchmark from synthetic prices."""
-
     daily_returns = prices.pct_change(fill_method=None).mean(axis=1).fillna(0.0)
     return (starting_price * (1.0 + daily_returns).cumprod()).rename(
         "synthetic_equal_weight_benchmark"
@@ -131,8 +115,6 @@ def run_synthetic_combined_score_backtest_demo(
     experiment_log_path: Path | None = None,
     write_outputs: bool = True,
 ) -> SyntheticCombinedScoreBacktestResult:
-    """Run the synthetic combined-score backtest smoke test and write a report."""
-
     experiment_log_path = resolve_experiment_log_path(
         report_path,
         default_report_path=DEFAULT_REPORT_PATH,
@@ -207,8 +189,6 @@ def write_demo_experiment_log(
     config: SyntheticCombinedScoreBacktestConfig,
     result: SyntheticCombinedScoreBacktestResult,
 ) -> dict[str, object]:
-    """Write a deterministic JSON log for the combined-score smoke test."""
-
     metrics = result.backtest_result.metrics
     return write_experiment_log(
         log_path=result.experiment_log_path,
@@ -343,8 +323,6 @@ def write_report(
     config: SyntheticCombinedScoreBacktestConfig,
     result: SyntheticCombinedScoreBacktestResult,
 ) -> None:
-    """Write a synthetic-only smoke-test report."""
-
     result.report_path.parent.mkdir(parents=True, exist_ok=True)
     metrics = result.backtest_result.metrics
 
@@ -532,8 +510,6 @@ def main(
     report_path: Path = DEFAULT_REPORT_PATH,
     experiment_log_path: Path | None = None,
 ) -> None:
-    """Run the synthetic combined-score smoke demo with default settings."""
-
     run_synthetic_combined_score_backtest_demo(
         report_path=report_path,
         experiment_log_path=experiment_log_path,

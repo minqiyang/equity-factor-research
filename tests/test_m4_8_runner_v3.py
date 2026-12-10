@@ -1,12 +1,3 @@
-"""M4.8 Stage B runner oracles on synthetic segments (plan 4.1, 4.9, 6, 8.1).
-
-T-REG3-1..6, T-RET3-2, T-GATE3, T-CAUSAL-5, T-SEG-4..7, T-SEAL-BR-2..3, T-EXP-1..2.
-The module fixtures run ``run_segments`` twice on the committed synthetic
-segments (``tests/m4_8_segment_support.py``): once as built and once with every
-post-side value replaced. No test opens a network connection or reads private
-data.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -35,8 +26,6 @@ def write_registration(doc: dict, path: Path) -> str:
 
 
 def _record(patch: pytest.MonkeyPatch, log: dict) -> None:
-    """Record every engine, research-panel, and composite-builder call of the runner."""
-
     def engine(kind, function):
         def call(prices, signals, **kwargs):
             log["engine"].append({"kind": kind, "index": pd.DatetimeIndex(prices.index),
@@ -105,27 +94,18 @@ def _once_per_session(config, tmp_path_factory, name, compute):
 
 @pytest.fixture(scope="module")
 def e2e(request, tmp_path_factory):
-    """The clean run, computed once per session and loaded by any other worker.
-
-    Under ``--dist loadgroup`` the ``v3_clean`` group computes this run on one worker
-    while the ``v3_poisoned`` group computes ``poisoned`` on the other.
-    """
     return _once_per_session(request.config, tmp_path_factory, "m4_8_runner_v3_e2e",
                              lambda: _run(tmp_path_factory.mktemp("v3_clean"), None))
 
 
 @pytest.fixture(scope="module")
 def poisoned(tmp_path_factory):
-    """Every post-side value replaced by another valid path; the pre side is unchanged."""
     paths = sup.vendor_paths()
     other = sup.vendor_paths(seed=99)
     post = slice(sup.ROW_END, None)
     for field in paths:
         paths[field].iloc[post] = other[field].iloc[post].to_numpy()
     return _run(tmp_path_factory.mktemp("v3_poisoned"), paths)
-
-
-# ---------------------------------------------------------------- end to end
 
 
 @pytest.mark.xdist_group("v3_clean")
@@ -148,7 +128,7 @@ def test_v3_synthetic_run_completes_with_the_registered_segments(e2e):
 
 @pytest.mark.xdist_group("v3_clean")
 def test_t_causal_5_the_v3_runner_never_calls_support_exclusions(e2e):
-    assert e2e["sidecar"]["run_status"] == "completed"  # the fixture ran with support_exclusions raising
+    assert e2e["sidecar"]["run_status"] == "completed"
     assert all(t.get("support_contract") == runner.CAUSAL_SUPPORT_CONTRACT for t in e2e["trials"])
 
 
@@ -156,7 +136,7 @@ def test_t_causal_5_the_v3_runner_never_calls_support_exclusions(e2e):
 def test_t_seg_4_one_engine_call_per_segment_over_anchor_to_last_book_row(e2e):
     calls = e2e["log"]["engine"]
     book_trials = [t for t in e2e["trials"] if t["hypothesis"] == "book_return"]
-    assert len(calls) == 2 * (len(book_trials) + 1)  # every book trial and the equal-weight benchmark
+    assert len(calls) == 2 * (len(book_trials) + 1)
     windows = {(sup.CAL[s.anchor_row], sup.CAL[s.last_book_row]) for s in (sup.PRE, sup.POST)}
     for position, call in enumerate(calls):
         segment = (sup.PRE, sup.POST)[position % 2]
@@ -193,14 +173,14 @@ def test_t_seg_6_one_composite_builder_call_per_segment(e2e):
         if trial["factor_id"] in runner.FAMILY_B_COMPOSITES and trial["hypothesis"] == "rank_ic_mean":
             months = trial["finite_pair_count_by_month"]
             first_post = sup.CAL[sup.POST.first_reset_row].date().isoformat()
-            assert first_post in months  # the post segment's composites restart at its own first reset
+            assert first_post in months
 
 
 def _pre_parts(run: dict) -> dict:
     parts = {"labels": run["sidecar"]["labels"]["pre"]}
     for trial in run["trials"]:
         key = f"{trial['factor_id']}|{trial['hypothesis']}|{trial['book']}|{trial['cost_case']}"
-        if trial["hypothesis"] == "rank_ic_mean" and "segment_id_by_month" in trial:  # pooled status spans both
+        if trial["hypothesis"] == "rank_ic_mean" and "segment_id_by_month" in trial:
             pre_months = {d for d, s in trial["segment_id_by_month"].items() if s == "pre"}
             parts[key] = ({d: v for d, v in trial["finite_pair_count_by_month"].items() if d in pre_months},
                           trial["descriptive"]["per_segment"]["pre"],
@@ -219,7 +199,7 @@ def test_t_seg_7_poisoning_one_side_leaves_the_other_segment_byte_identical(pois
     assert json.dumps(clean, sort_keys=True) == json.dumps(dirty, sort_keys=True)
     post_clean = e2e["sidecar"]["benchmarks"]["equal_weight_pit"]["segments"]["post"]
     post_dirty = poisoned["sidecar"]["benchmarks"]["equal_weight_pit"]["segments"]["post"]
-    assert post_clean != post_dirty  # the poison reached the post segment
+    assert post_clean != post_dirty
 
 
 @pytest.mark.xdist_group("v3_clean")
@@ -270,9 +250,6 @@ def test_an_unevidenced_held_possible_disappearance_stops_before_inference(tmp_p
                                   registration_sha256=sha, output_dir=tmp_path / "out", code_commit="fixture")
     assert sidecar["stop"]["reason"] == "residual_unevidenced_disappearance"
     assert sidecar["outputs_written"] is False and not (tmp_path / "out" / runner.TRIALS_V3).exists()
-
-
-# ---------------------------------------------------------------- registration v3
 
 
 @pytest.mark.xdist_group("v3_clean")
@@ -343,7 +320,7 @@ def test_t_reg3_1_a_stale_bound_hash_refuses(tmp_path):
 
 def test_t_ret3_2_a_registration_other_than_v2_binding_support_v2_refuses():
     v2 = json.loads(runner.REGISTRATION_PATH.read_bytes())
-    runner.check_registration(copy.deepcopy(v2))  # registration v2 keeps its contract until the v3 freeze
+    runner.check_registration(copy.deepcopy(v2))
     for schema in ("m4_8_sp500_pit_rerun_v3", "m4_9_sp500_pit_rerun_v4", "m4_7_sp500_pit_rerun_v1"):
         doc = copy.deepcopy(v2)
         doc["schema_version"] = schema
@@ -403,9 +380,6 @@ def test_t_gate3_the_v3_gate_is_the_carried_decide_gate(e2e):
         k: expected[k] for k in ("outcome", "power_status", "kill_reachable_projection")}
 
 
-# ---------------------------------------------------------------- T-EXP
-
-
 def test_t_exp_1_overlap_reproduces_the_carried_computation():
     windows = runner.prior_exposure_windows()
     assert [kind for kind, _, _ in windows] == ["static_50_name_cohort", "csv_validation", "historical_evaluation"]
@@ -445,9 +419,6 @@ def test_t_exp_2_full_overlap_reports_no_subsample_and_no_statistic_is_fresh(e2e
     assert date(2016, 8, 8) == min(start for _, start, _ in windows)
 
 
-# ---------------------------------------------------------------- shared fixture helper
-
-
 def test_once_per_session_computes_once_under_xdist_and_directly_without_it(tmp_path, monkeypatch):
     class Factory:
         def getbasetemp(self):
@@ -468,7 +439,7 @@ def test_once_per_session_computes_once_under_xdist_and_directly_without_it(tmp_
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")  # a leaked variable alone never shares state
     _once_per_session(Config(), Factory(), "probe", compute)
     _once_per_session(Config(), Factory(), "probe", compute)
-    assert calls == [0, 1] and not (tmp_path / "probe.pickle").exists()  # no state across sessions
+    assert calls == [0, 1] and not (tmp_path / "probe.pickle").exists()
     first = _once_per_session(WorkerConfig(), Factory(), "probe", compute)
     second = _once_per_session(WorkerConfig(), Factory(), "probe", compute)
     assert calls == [0, 1, 2] and second["text"] == first["text"]

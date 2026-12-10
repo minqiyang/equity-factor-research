@@ -1,9 +1,3 @@
-"""Milestone 5 step 4b: fail-closed rule F (R3) and the SEC data-build driver, on synthetic fixtures only.
-
-No test reads a snapshot row or opens a network connection: SEC responses come
-from a fake opener over synthetic JSON.
-"""
-
 from __future__ import annotations
 
 import io
@@ -42,8 +36,6 @@ def outcome(security: Security, index: ident.SecIndex, filers: Mapping[int, File
     return ident.map_securities([security], index, filers)[security.permanent_id]
 
 
-# Normalization -----------------------------------------------------------------------------
-
 def test_name_and_ticker_normalization() -> None:
     assert ident.norm("Alpha & Beta Holdings, Inc. /DE/") == ident.norm("ALPHA AND BETA INC") == "ALPHA AND BETA"
     assert ident.ticker_of("brk-b.US") == "BRK-B"
@@ -68,8 +60,6 @@ def test_filer_reads_recent_block_history_pages_and_former_names() -> None:
     with pytest.raises(ValueError, match="unequal"):
         ident.filer_from_submissions(main, [{"form": ["10-Q"], "filingDate": []}])
 
-
-# Rule F ------------------------------------------------------------------------------------
 
 def test_rule_f_accepts_only_a_unique_cik() -> None:
     index = sec_index({"ABC": {1}}, {"Alpha Beta Corp": {1}})
@@ -137,8 +127,6 @@ def test_a_cik_shared_by_two_ids_types_both_multi_class() -> None:
     assert {o.reason for o in disjoint.values()} == {"shared_cik_disjoint"}
 
 
-# Driver ------------------------------------------------------------------------------------
-
 def test_eligible_pool_needs_resolution_a_side_panel_and_window_overlap() -> None:
     intervals = pd.DataFrame([
         {"permanent_id": "P1", "vendor_code": "AAA.US", "resolution": "resolved", "m_in": "2010-01-04", "m_out": "",
@@ -155,7 +143,7 @@ def test_eligible_pool_needs_resolution_a_side_panel_and_window_overlap() -> Non
     master = pd.DataFrame([{"permanent_id": p, "vendor_code": c, "vendor_name": f"{c} Corp", "isin": ""}
                            for p, c in zip(intervals["permanent_id"], intervals["vendor_code"])])
     unresolved_rows = pd.DataFrame([{"permanent_id": "", "vendor_code": "DDD.US", "vendor_name": "D", "isin": ""}] * 2)
-    master = pd.concat([master, unresolved_rows], ignore_index=True)  # the snapshot repeats blank-ID rows
+    master = pd.concat([master, unresolved_rows], ignore_index=True)
     inventory = [{"side": "discovery_pre", "symbol": p} for p in ("P1", "P2", "P3")] + [
         {"side": "discovery_post", "symbol": "P1"}]
     pool = drv.eligible_pool(intervals, master, inventory)
@@ -227,7 +215,7 @@ def test_collect_maps_fetches_facts_for_unique_ciks_only_and_reproduces_offline(
     assert got["mapping"]["by_segment"]["pre"] == {"unique": 2, "unmapped": 0, "ambiguous": 0, "multi_class": 0}
     first_map = drv.map_bytes(pool, got["outcomes"])
     first_hashes = drv.hash_list_bytes([*got["index_files"], *got["submissions"], *got["facts"].values()])
-    assert b"0000000011" in first_map and b"AAA.US" in first_map  # the local map pairs codes with CIKs
+    assert b"0000000011" in first_map and b"AAA.US" in first_map
     again, _, offline_opener = _run_collect(tmp_path, monkeypatch, offline=True)
     assert not offline_opener.calls
     assert drv.map_bytes(pool, again["outcomes"]) == first_map

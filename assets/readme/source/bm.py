@@ -26,7 +26,6 @@ def _font(face: str):
 
 
 def advance(size: float, face: str = "regular") -> float:
-    """Advance width of one glyph (the font is monospaced)."""
     f, gs, cmap, upm, hmtx = _font(face)
     return hmtx[cmap[ord("0")]][0] * size / upm
 
@@ -36,14 +35,12 @@ def width(text: str, size: float, face: str = "regular", track: float = 0.0) -> 
 
 
 def _num(v: float) -> str:
-    """Two decimals are enough for type drawn at 13 px or more."""
     t = f"{v:.2f}".rstrip("0").rstrip(".")
     return "0" if t in ("-0", "") else t
 
 
 def text_path(text: str, x: float, y: float, size: float, face: str = "regular", anchor: str = "start",
               track: float = 0.0) -> str:
-    """SVG path data for ``text`` with its baseline at y. anchor: start, middle, end. track: extra space in px."""
     f, gs, cmap, upm, hmtx = _font(face)
     w = width(text, size, face, track)
     x0 = x - (w / 2 if anchor == "middle" else w if anchor == "end" else 0)
@@ -71,7 +68,6 @@ def text(t: str, x: float, y: float, size: float, cls: str = "ink", face: str = 
 
 
 def render_png(svg_path: Path, png_path: Path, width_px: int, height_px: int, bg: str, scale: float = 2.0) -> None:
-    """Preview: render the SVG on a page with the given background, at device scale ``scale``."""
     png_path = png_path.resolve()
     html = png_path.with_suffix(".html")
     html.write_text(f'<!doctype html><html><body style="margin:0;background:{bg}">'

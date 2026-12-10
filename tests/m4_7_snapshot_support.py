@@ -1,12 +1,3 @@
-"""Synthetic M4.7 snapshot harness for the a-2 suites.
-
-A fake vendor serves components, symbol lists, the index calendar, and per-code
-``eod``, ``splits``, and ``div`` responses; the merged a-1 retrieval module
-(``data.eodhd_retrieval``) writes the Appendix A layout from them, so every
-a-2 test reads a snapshot produced by the real retrieval path. No test opens a
-network connection.
-"""
-
 from __future__ import annotations
 
 import builtins
@@ -59,8 +50,6 @@ def bars(
     volume: float | Callable[[int], float] = 1000.0,
     dates: pd.DatetimeIndex = CAL,
 ) -> list[dict[str, Any]]:
-    """Vendor ``eod`` rows on the given calendar rows; callables receive the row id."""
-
     def value(spec, row):
         return spec(row) if callable(spec) else spec
 
@@ -80,8 +69,6 @@ def entry(code: str | None, start: str | None, end: str | None = None, name: str
 
 
 class Vendor:
-    """Route table keyed by endpoint path; values are bodies, HTTP status ints, or lists of either."""
-
     def __init__(self, calendar: pd.DatetimeIndex = CAL) -> None:
         self.calendar = calendar
         self.entries: list[dict[str, Any]] = []
@@ -91,7 +78,6 @@ class Vendor:
         self.urls: list[str] = []
 
     def code(self, code: str, eod: Any, splits: Any = (), dividends: Any = ()) -> None:
-        """Serve ``code`` (``XYZ.US``); list payloads become JSON bodies, ints become HTTP errors."""
         for table, payload in (("eod", eod), ("splits", splits), ("div", dividends)):
             self.routes[f"{table}/{code}"] = payload if isinstance(payload, (int, bytes)) else _body(list(payload))
 
@@ -130,8 +116,6 @@ class Clock:
 
 
 class Harness:
-    """Drive the a-1 retrieval CLI against a ``Vendor`` into ``<tmp>/private/sp500_pit_<id>``."""
-
     def __init__(self, tmp_path: Path, monkeypatch, snapshot_id: str = "T", vendor: Vendor | None = None) -> None:
         monkeypatch.setenv(TOKEN_ENV, TOKEN)
         self.data_dir = tmp_path / "private"
@@ -150,7 +134,6 @@ class Harness:
         )
 
     def seal(self, holdout_start: str = HOLDOUT_START, holdout_end: str = HOLDOUT_END) -> None:
-        """Write a prospective seal with a chosen window and the snapshot's true inputs."""
         manifest = read_manifest(self.snapshot_dir)
         membership = manifest["files"]["membership"]
         record = build_prospective_seal(
@@ -203,25 +186,18 @@ def panel(snapshot_dir: Path, permanent_id: str) -> pd.DataFrame:
 
 
 def turnover(frame: pd.DataFrame) -> np.ndarray:
-    """Dollar turnover as the research panels form it: ``close / split_factor * volume``."""
     return (frame["close"] / frame["split_factor"] * frame["volume"]).to_numpy()
-
-
-# ---------------------------------------------------------------- read recorder (plan 5.4)
 
 
 FORBIDDEN_PREFIXES = ("eod/holdout/", "splits/holdout/", "dividends/holdout/", "quarantine/", "raw/")
 
 
 class ReadRecorder:
-    """Record every file read under a snapshot through the patched readers of plan 5.4."""
-
     def __init__(self, snapshot_dir: Path) -> None:
         self.root = Path(snapshot_dir).resolve()
         self.reads: list[tuple[str, str, Any]] = []
 
     def _relative(self, source: Any) -> str | None:
-        """Snapshot-relative path of a read source: a path, a path string, or a named byte buffer."""
         name = source if isinstance(source, (str, Path)) else getattr(source, "name", None)
         if not isinstance(name, (str, Path)):
             return None
@@ -247,7 +223,6 @@ class ReadRecorder:
 
 @contextmanager
 def record_reads(snapshot_dir: Path):
-    """Patch the plan 5.4 readers in a private patch context and record every snapshot read."""
     recorder = ReadRecorder(snapshot_dir)
     original_read_parquet = pd.read_parquet
     original_open = builtins.open

@@ -1,9 +1,3 @@
-"""Synthetic tests for the Milestone 5.5 point-in-time signals S1 to S8 (card m55-signals).
-
-Every table is generated here; no test reads data or opens a network connection.
-The hand cases change permno 101 (gvkey G101) and read it at rebalance ``R``.
-"""
-
 from __future__ import annotations
 
 import math
@@ -22,10 +16,10 @@ from research.m4_7_sp500_pit_rerun import RunnerStop
 
 CAL = pd.bdate_range("1995-01-02", "2002-12-31", name="date")
 PERMNOS = [101, 102, 103, 104, 105]
-EXIT = pd.Timestamp("2001-06-29")          # permno 105 leaves the index
+EXIT = pd.Timestamp("2001-06-29")
 R = pd.Timestamp("2000-07-31")             # hand rebalance; its decision row t = r - 1 is 2000-07-28
 T = pd.Timestamp("2000-07-28")
-A = pd.Timestamp("2000-06-30")             # month-end row before t's month (S7, S8 shares)
+A = pd.Timestamp("2000-06-30")
 A12 = pd.Timestamp("1999-06-30")
 REBALANCES = rebalance_dates(CAL, pd.Timestamp("1997-12-31"), pd.Timestamp("2002-11-29"))
 # Base quarters whose only row lacks an item (gvkey, datadate, items); 1999Q1 is q - 4 at R.
@@ -82,7 +76,6 @@ def base_inputs(seed: int = 3) -> sig.SignalInputs:
             ibes.append({"ticker": ticker(p), "statpers": statpers, "fpedats": pd.Timestamp(f"{statpers.year}-12-31"),
                          "fpi": "1", "meanest": estimate})
     quarterly = pd.DataFrame(quarterly)
-    # One quarter per gvkey has a missing item in its only row; perturb_from adds the fill row at r (O2-M1).
     for g, datadate, items in SPARSE:
         quarterly.loc[quarter_mask(quarterly, int(g[1:]), datadate), list(items)] = np.nan
     announcements = quarterly[["gvkey", "datadate", "fyearq", "fqtr", "rdq"]].copy()
@@ -102,7 +95,6 @@ def base_result(base: sig.SignalInputs) -> dict:
 
 
 def at_r(inputs: sig.SignalInputs, permno: int = 101, rebalances: pd.DatetimeIndex | None = None) -> dict:
-    """Value or reason of each signal for one member at R."""
     result = sig.build_signals(inputs, pd.DatetimeIndex([R]) if rebalances is None else rebalances)
     out = {}
     for s in sig.SIGNAL_IDS:
@@ -134,8 +126,6 @@ def annual_mask(inputs: sig.SignalInputs, p: int, datadate: str) -> pd.Series:
     return (inputs.fund_annual["gvkey"] == gvkey(p)) & (inputs.fund_annual["datadate"] == pd.Timestamp(datadate))
 
 
-# Panels and typed missing (R6) ----------------------------------------------------------
-
 def test_base_panel_shape_signs_and_typed_cells(base_result: dict) -> None:
     assert base_result["signs"] == {"S1": 1, "S2": 1, "S3": 1, "S4": 1, "S5": -1, "S6": -1, "S7": -1, "S8": 1}
     assert base_result["timing_contract"] == "after_close_signal_next_observed_close_v1"
@@ -148,10 +138,10 @@ def test_base_panel_shape_signs_and_typed_cells(base_result: dict) -> None:
         m = members.to_numpy()
         has_value = np.isfinite(values)
         has_reason = ~pd.isna(reasons)
-        assert (has_value ^ has_reason)[m].all(), s            # exactly one: a value or a reason
-        assert not (has_value | has_reason)[~m].any(), s        # non-member cells are empty
+        assert (has_value ^ has_reason)[m].all(), s
+        assert not (has_value | has_reason)[~m].any(), s
         assert set(reasons[has_reason].tolist()) <= set(sig.REASONS), s
-        assert has_value[m].mean() > 0.5, s                     # the base world is mostly valid
+        assert has_value[m].mean() > 0.5, s
 
 
 def test_reason_counts_match_cells_and_count_an_injected_gap(base: sig.SignalInputs, base_result: dict) -> None:
@@ -172,16 +162,12 @@ def test_reason_counts_match_cells_and_count_an_injected_gap(base: sig.SignalInp
         hit = frame[(frame["signal"] == "S4") & (frame["year"] == year) & (frame["reason"] == reason)]
         return int(hit["count"].sum())
 
-    # FY1999 is the current year from the 2000-07 to the 2001-06 rebalance: six cells in 2000, six in 2001.
     assert count(after, 2000, "missing_item") == count(counts, 2000, "missing_item") + 6
     assert count(after, 2001, "missing_item") == count(counts, 2001, "missing_item") + 6
     assert count(after, 2000, "valid") == count(counts, 2000, "valid") - 6
 
 
-# Timing (R1) ----------------------------------------------------------------------------
-
 def perturb_from(inputs: sig.SignalInputs, r: pd.Timestamp) -> sig.SignalInputs:
-    """Change every row dated at or after r, and add revisions, links, and a member spell that start at r."""
     daily = inputs.daily.copy()
     late = daily["date"] >= r
     market = ["ret", "prc", "shrout", "cfacpr", "cfacshr"]
@@ -198,8 +184,6 @@ def perturb_from(inputs: sig.SignalInputs, r: pd.Timestamp) -> sig.SignalInputs:
     quarterly.loc[late, "epspxq"] = quarterly.loc[late, "epspxq"] + 4.0
     quarterly.loc[late, "ajexq"] = 3.0
     quarterly.loc[late, "rdq"] = quarterly.loc[late, "rdq"] + pd.Timedelta(days=20)
-    # A revision known at r of every quarter known before r, for every gvkey: new EPS, ajexq, and rdq. For the
-    # SPARSE quarters it is the fill row of the missing items (an old rdq, so only the known date gates it).
     revision = quarterly[quarterly["known_date"] < r].copy()
     revision["known_date"] = r
     revision["epspxq"] = revision["epspxq"].fillna(1.0) * 3.0 + 1.0
@@ -215,11 +199,9 @@ def perturb_from(inputs: sig.SignalInputs, r: pd.Timestamp) -> sig.SignalInputs:
     ibes.loc[late, "fpedats"] = pd.Timestamp("2099-12-31")
     index_daily = inputs.index_daily.copy()
     index_daily.loc[index_daily["date"] >= r, "ret"] = index_daily.loc[index_daily["date"] >= r, "ret"] * 1.7
-    # Links that start at r: a second gvkey for permno 102, and ticker T102 also on permno 103.
     link = pd.concat([inputs.link, inputs.link.iloc[[1]].assign(gvkey="G999", linkdt=r)], ignore_index=True)
     ibes_link = pd.concat([inputs.ibes_link, inputs.ibes_link.iloc[[1]].assign(permno=103, sdate=r)],
                           ignore_index=True)
-    # A new member whose spell starts at r (R2: it is not a member at r).
     members = pd.concat([inputs.members, pd.DataFrame({"permno": [106], "start": [r], "end": [CAL[-1]]})],
                         ignore_index=True)
     return sig.SignalInputs(daily=daily, members=members, fund_annual=annual, fund_quarterly=quarterly,
@@ -246,7 +228,6 @@ def test_future_perturbation_leaves_every_signal_bit_identical(base: sig.SignalI
 
 
 def test_positive_controls_at_the_latest_usable_row(base: sig.SignalInputs) -> None:
-    """The same kind of change at the last row each rule admits changes the value; one row later it does not."""
     before = at_r(base)
 
     def changed(inputs: sig.SignalInputs) -> set[str]:
@@ -260,7 +241,6 @@ def test_positive_controls_at_the_latest_usable_row(base: sig.SignalInputs) -> N
         assert changed(replace(base, fund_annual=edit(base.fund_annual, fy1999, known_date=pd.Timestamp(known)))) \
             == expected
 
-    # S2: a quarter reported and known at r - 2 is used at r; at r - 1 it is not.
     q2 = quarter_mask(base.fund_quarterly, 101, "2000-06-30")
     for day, expected in (("2000-07-27", {"S2"}), ("2000-07-28", set())):
         quarterly = edit(base.fund_quarterly, q2, rdq=pd.Timestamp(day), known_date=pd.Timestamp(day))
@@ -276,7 +256,6 @@ def test_positive_controls_at_the_latest_usable_row(base: sig.SignalInputs) -> N
         assert (at_r(bumped)["S3"] != s3_before) == moves
         index = edit(base.index_daily, base.index_daily["date"] == pd.Timestamp(day), ret=0.05)
         assert (at_r(replace(s3_inputs, index_daily=index))["S3"] != s3_before) == moves
-    # Reported at r - 2, the quarter is not usable yet; S3 uses the previous announcement.
     late = replace(base, announcements=edit(base.announcements, a2, rdq=pd.Timestamp("2000-07-27")))
     assert at_r(late)["S3"] == at_r(replace(base, announcements=base.announcements[~a2]))["S3"]
 
@@ -292,20 +271,18 @@ def test_positive_controls_at_the_latest_usable_row(base: sig.SignalInputs) -> N
 
 
 def test_s2_report_date_gate_alone(base: sig.SignalInputs) -> None:
-    """Killing test for the rdq + 1 gate: the quarter is first known well before rdq, so only rdq decides."""
     q2 = quarter_mask(base.fund_quarterly, 101, "2000-06-30")
     used = edit(base.fund_quarterly, q2, known_date=pd.Timestamp("2000-07-05"), rdq=pd.Timestamp("2000-07-27"))
     used_s2 = at_r(replace(base, fund_quarterly=used))["S2"]
-    assert isinstance(used_s2, float) and used_s2 != at_r(base)["S2"]          # rdq = r - 2: the quarter is read
+    assert isinstance(used_s2, float) and used_s2 != at_r(base)["S2"]
     waiting = edit(used, q2, rdq=pd.Timestamp("2000-07-28"))
-    assert at_r(replace(base, fund_quarterly=waiting))["S2"] == "not_yet_known"   # rdq = r - 1: not yet
+    assert at_r(replace(base, fund_quarterly=waiting))["S2"] == "not_yet_known"
 
 
 def test_s1_statistics_date_on_the_decision_row(base: sig.SignalInputs) -> None:
-    """Killing test: a statistics date on the month-end row t is not usable at r = t + 1 (nor one on r)."""
-    r = pd.Timestamp("2000-07-03")                       # t = 2000-06-30, a month-end row
+    r = pd.Timestamp("2000-07-03")
     june = ibes_mask(base, 101, "2000-06-15")
-    no_july = ~ibes_mask(base, 101, "2000-07-15")             # one FY1 row per month: room for a row on r
+    no_july = ~ibes_mask(base, 101, "2000-07-15")
 
     def s1(statpers: str, meanest: float) -> float | str:
         ibes = edit(base.ibes, june, statpers=pd.Timestamp(statpers), meanest=meanest)[no_july]
@@ -313,11 +290,10 @@ def test_s1_statistics_date_on_the_decision_row(base: sig.SignalInputs) -> None:
 
     for day in ("2000-06-30", "2000-07-03"):
         assert s1(day, 7.0) == s1(day, 2.0)
-    assert s1("2000-06-29", 7.0) != s1("2000-06-29", 2.0)      # one row earlier it is used
+    assert s1("2000-06-29", 7.0) != s1("2000-06-29", 2.0)
 
 
 def test_membership_uses_the_decision_row(base: sig.SignalInputs) -> None:
-    """Killing test (R2): members are the spells that cover t = r - 1, not r."""
     members = pd.concat([edit(base.members, base.members["permno"] == 105, end=T),
                          pd.DataFrame({"permno": [106, 107], "start": [R, T], "end": [CAL[-1], CAL[-1]]})],
                         ignore_index=True)
@@ -328,11 +304,7 @@ def test_membership_uses_the_decision_row(base: sig.SignalInputs) -> None:
     assert got[got].index.tolist() == [101, 102, 103, 104]
 
 
-# First-reported values (R1) ----------------------------------------------------------------
-
 def test_later_revisions_never_replace_first_reported_values(base: sig.SignalInputs) -> None:
-    """Appending or changing later revisions leaves S2, S4, S5, S6, S8 bit-identical, before and after they are
-    public."""
     days = pd.DatetimeIndex(["2000-07-31", "2000-10-31", "2001-03-30"])
     expected = sig.build_signals(base, days)
     fy = base.fund_annual[annual_mask(base, 101, "1999-12-31") | annual_mask(base, 101, "1998-12-31")].copy()
@@ -348,7 +320,6 @@ def test_later_revisions_never_replace_first_reported_values(base: sig.SignalInp
     inputs = replace(base, fund_annual=pd.concat([base.fund_annual, *revisions], ignore_index=True),
                      fund_quarterly=pd.concat([base.fund_quarterly, q_revision], ignore_index=True))
     got = sig.build_signals(inputs, days)
-    # Changing a revision that is already public changes nothing either.
     changed = inputs.fund_annual.copy()
     changed.loc[changed["known_date"] == pd.Timestamp("2000-07-27"), "revt"] = 1.0
     got_changed = sig.build_signals(replace(inputs, fund_annual=changed), days)
@@ -358,10 +329,9 @@ def test_later_revisions_never_replace_first_reported_values(base: sig.SignalInp
 
 
 def test_first_non_missing_item_is_used_from_its_own_row(base: sig.SignalInputs) -> None:
-    """An item missing in the first row and present in a revision is usable from that revision's row + 1."""
     first = edit(base.fund_annual, annual_mask(base, 101, "1999-12-31"), revt=np.nan)
     revision = base.fund_annual[annual_mask(base, 101, "1999-12-31")].assign(
-        known_date=pd.Timestamp("2000-10-16"), revt=77.0, cogs=1.0)          # Monday; usable from 2000-10-17
+        known_date=pd.Timestamp("2000-10-16"), revt=77.0, cogs=1.0)
     inputs = replace(base, fund_annual=pd.concat([first, revision], ignore_index=True))
     old = base.fund_annual[annual_mask(base, 101, "1999-12-31")].iloc[0]
     result = sig.build_signals(inputs, pd.DatetimeIndex(["2000-10-17", "2000-10-18"]))
@@ -369,15 +339,12 @@ def test_first_non_missing_item_is_used_from_its_own_row(base: sig.SignalInputs)
     assert result["values"]["S4"][101].iloc[1] == (77.0 - old["cogs"]) / old["at"]     # cogs stays first-reported
 
 
-# Hand-computed values -------------------------------------------------------------------
-
 def hand_inputs(base: sig.SignalInputs) -> sig.SignalInputs:
     annual = base.fund_annual
     annual = edit(annual, annual_mask(base, 101, "1999-12-31"), at=110.0, revt=52.0, cogs=19.0, act=40.0, che=10.0,
                   lct=30.0, dlc=5.0, txp=2.0, dp=3.0, seq=40.0, pstkrv=2.0, txditc=1.0)
     annual = edit(annual, annual_mask(base, 101, "1998-12-31"), at=90.0, act=35.0, che=8.0, lct=26.0, dlc=4.0,
                   txp=1.0)
-    # S2: 13 quarters 1997Q1 to 2000Q1; prior differences 0.01 to 0.08, current difference 0.10.
     eps = [1.0, 1.0, 1.0, 1.0, 1.01, 1.02, 1.03, 1.04, 1.06, 1.08, 1.10, 1.12, 1.16]
     quarterly = base.fund_quarterly.copy()
     for datadate, value in zip(pd.date_range("1997-03-31", "2000-03-31", freq="QE"), eps):
@@ -388,10 +355,8 @@ def hand_inputs(base: sig.SignalInputs) -> sig.SignalInputs:
     for day, stock, index in (("2000-07-24", 0.01, 0.002), ("2000-07-25", 0.02, 0.004), ("2000-07-26", -0.01, -0.002)):
         daily.loc[daily_mask(base, 101, day), "ret"] = stock
         index_daily.loc[index_daily["date"] == pd.Timestamp(day), "ret"] = index
-    # S7 and S8: shares at A and A12; price at A.
     daily.loc[daily_mask(base, 101, A), ["prc", "shrout"]] = [25.0, 1100.0]
     daily.loc[daily_mask(base, 101, A12), "shrout"] = 1000.0
-    # S1: March to June 2000 estimates, one FY1; prices at the March, April, and May month ends.
     ibes = base.ibes.copy()
     for statpers, value in (("2000-03-15", 2.0), ("2000-04-15", 2.1), ("2000-05-15", 2.1), ("2000-06-15", 2.3)):
         ibes.loc[ibes_mask(base, 101, statpers), "meanest"] = value
@@ -419,11 +384,10 @@ def test_hand_computed_values(base: sig.SignalInputs) -> None:
 
 
 def test_s1_is_split_consistent(base: sig.SignalInputs) -> None:
-    """A 2-for-1 split on 2000-05-01 halves the later estimates and prices; S1 does not change."""
     inputs = hand_inputs(base)
     daily = inputs.daily.copy()
     split = (daily["permno"] == 101) & (daily["date"] < pd.Timestamp("2000-05-01"))
-    daily.loc[split, "cfacpr"] = 2.0                         # rows before the split: CRSP price factor 2
+    daily.loc[split, "cfacpr"] = 2.0
     daily.loc[daily_mask(base, 101, "2000-05-31"), "prc"] = 10.0
     ibes = inputs.ibes.copy()
     for statpers, value in (("2000-05-15", 1.05), ("2000-06-15", 1.15)):
@@ -432,7 +396,6 @@ def test_s1_is_split_consistent(base: sig.SignalInputs) -> None:
 
 
 def test_s1_stays_valid_through_the_fiscal_year_roll(base: sig.SignalInputs) -> None:
-    """At 2001-02-28 the January revision crosses the FY1 roll; the November and December revisions give S1."""
     ibes, daily = base.ibes.copy(), base.daily.copy()
     for statpers, value in (("2000-10-15", 2.0), ("2000-11-15", 2.1), ("2000-12-15", 2.4), ("2001-01-15", 1.0)):
         ibes.loc[ibes_mask(base, 101, statpers), "meanest"] = value
@@ -445,13 +408,13 @@ def test_s1_stays_valid_through_the_fiscal_year_roll(base: sig.SignalInputs) -> 
 
 def test_s1_needs_two_valid_revisions(base: sig.SignalInputs) -> None:
     ibes = base.ibes.copy()
-    for statpers, fpe in (("2000-05-15", "2001-06-30"), ("2000-06-15", "2001-12-31")):   # two rolls in three months
+    for statpers, fpe in (("2000-05-15", "2001-06-30"), ("2000-06-15", "2001-12-31")):
         ibes.loc[ibes_mask(base, 101, statpers), "fpedats"] = pd.Timestamp(fpe)
     assert at_r(replace(base, ibes=ibes))["S1"] == "fpe_changed"
     gone = ibes_mask(base, 101, "2000-03-15") | ibes_mask(base, 101, "2000-04-15")
     assert at_r(replace(base, ibes=base.ibes[~gone]))["S1"] == "short_history"
     one_nan = edit(base.ibes, ibes_mask(base, 101, "2000-04-15"), meanest=np.nan)
-    assert isinstance(at_r(replace(base, ibes=one_nan))["S1"], str)       # Apr NaN breaks two revisions
+    assert isinstance(at_r(replace(base, ibes=one_nan))["S1"], str)
 
 
 @pytest.mark.parametrize(("items", "be"), [
@@ -480,7 +443,6 @@ def test_s2_zero_spread_and_short_history(base: sig.SignalInputs) -> None:
     g101 = quarterly["gvkey"] == "G101"
     quarterly.loc[g101, "epspxq"] = 1.0
     assert at_r(replace(base, fund_quarterly=quarterly))["S2"] == "zero_denominator"
-    # Three missing quarters remove six of the eight differences: fewer than six stay valid.
     quarterly = base.fund_quarterly.copy()
     for datadate in ("1998-03-31", "1998-06-30", "1998-09-30"):
         quarterly.loc[quarter_mask(quarterly, 101, datadate), "epspxq"] = np.nan
@@ -488,7 +450,6 @@ def test_s2_zero_spread_and_short_history(base: sig.SignalInputs) -> None:
 
 
 def split_world(inputs: sig.SignalInputs, split: str = "1999-07-01") -> sig.SignalInputs:
-    """A 2-for-1 split of permno 101: both CRSP factors are 2 before it, and EPS first known after it is halved."""
     day = pd.Timestamp(split)
     daily = edit(inputs.daily, (inputs.daily["permno"] == 101) & (inputs.daily["date"] < day), cfacpr=2.0,
                  cfacshr=2.0)
@@ -508,23 +469,20 @@ def test_s2_split_between_known_dates_matches_the_no_split_world(base: sig.Signa
     expected = at_r(inputs)["S2"]
     split = split_world(inputs)
     assert at_r(split)["S2"] == expected
-    # Without the factor ratio the bases mix and S2 changes (the defect of round 1).
     assert at_r(replace(inputs, fund_quarterly=split.fund_quarterly))["S2"] != pytest.approx(expected, rel=1e-3)
     # O2-A1: a spin-off moves cfacpr only; S2 reads cfacshr, so it does not move.
     spin = edit(inputs.daily, (inputs.daily["permno"] == 101) & (inputs.daily["date"] < pd.Timestamp("1999-07-01")),
                 cfacpr=1.25)
     assert at_r(replace(inputs, daily=spin))["S2"] == expected
     q = inputs.fund_quarterly
-    no_factor = edit(inputs.daily, daily_mask(base, 101, "1999-04-30"), cfacshr=np.nan)   # q - 4 known date
+    no_factor = edit(inputs.daily, daily_mask(base, 101, "1999-04-30"), cfacshr=np.nan)
     assert at_r(replace(inputs, daily=no_factor))["S2"] == "missing_item"
     assert at_r(replace(inputs, daily=edit(inputs.daily, daily_mask(base, 101, "1999-04-30"), cfacpr=np.nan)))[
         "S2"] == expected
-    # A missing or non-positive ajexq in the EPS row makes the quarter missing: q and q - 4 give missing_item.
     for datadate in ("2000-03-31", "1999-03-31"):
         for ajexq in (np.nan, 0.0, -1.0):
             bad = edit(q, quarter_mask(q, 101, datadate), ajexq=ajexq)
             assert at_r(replace(inputs, fund_quarterly=bad))["S2"] == "missing_item"
-    # A denominator quarter (1998Q1) with ajexq 0 drops differences k = 4 and k = 8 (O2-A7).
     dropped = at_r(replace(inputs, fund_quarterly=edit(q, quarter_mask(q, 101, "1998-03-31"), epspxq=np.nan)))["S2"]
     assert dropped == pytest.approx(0.1 / statistics.stdev([0.08, 0.07, 0.06, 0.04, 0.03, 0.02]), rel=1e-12, abs=0)
     zero = edit(q, quarter_mask(q, 101, "1998-03-31"), ajexq=0.0)
@@ -532,7 +490,6 @@ def test_s2_split_between_known_dates_matches_the_no_split_world(base: sig.Signa
 
 
 def sparse_quarter(q: pd.DataFrame, datadate: str, first: dict, fill: dict, known: str) -> pd.DataFrame:
-    """Quarter ``datadate`` of G101 with ``first`` set in its only row, plus a copy known on ``known`` with ``fill``."""
     mask = quarter_mask(q, 101, datadate)
     row = q[mask].assign(known_date=pd.Timestamp(known), **fill)
     return pd.concat([edit(q, mask, **first), row], ignore_index=True)
@@ -557,7 +514,6 @@ def test_sparse_first_eps_after_split_must_keep_sue(base: sig.SignalInputs) -> N
     world = replace(inputs, fund_quarterly=eps_first)
     assert at_r(world)["S2"] == "missing_item"
     assert at_r(split_world(world))["S2"] == "missing_item"
-    # The same-row case on each side of the split.
     for split in ("1999-04-15", "1999-07-01"):
         assert at_r(split_world(inputs, split))["S2"] == expected
 
@@ -578,23 +534,17 @@ def test_s2_split_between_rdq_and_known_date_leaves_the_basis_unknown(base: sig.
         assert at_r(split_world(inputs, split))["S2"] == six, split
     for split in ("2000-04-24", "2000-04-25", "2000-05-01", "1999-04-23", "1999-05-03", "1998-04-24", "1998-05-01"):
         assert at_r(split_world(inputs, split))["S2"] == expected, split
-    # Not known at rdq: no factor row in the month before q's rdq (a hole like the seal) gives the read's reason;
-    # with no row at or before rdq (the post-seal segment of an rdq in the seal) it is no_market_data.
     d = inputs.daily
     hole = (d["permno"] == 101) & d["date"].between(pd.Timestamp("2000-02-01"), pd.Timestamp("2000-04-25"))
     assert at_r(replace(inputs, daily=d[~hole]))["S2"] == "stale"
     later = (d["permno"] != 101) | (d["date"] > pd.Timestamp("2000-04-25"))
     assert at_r(replace(inputs, daily=d[later]))["S2"] == "no_market_data"
-    # A small stock dividend in q's window is a factor change too.
     small = edit(d, (d["permno"] == 101) & (d["date"] < pd.Timestamp("2000-04-27")), cfacshr=1.0001)
     assert at_r(replace(inputs, daily=small))["S2"] == "split_in_basis_window"
     assert "split_in_basis_window" in sig.REASONS
 
 
 def test_s2_factor_read_across_the_seal_is_not_known(base: sig.SignalInputs, monkeypatch) -> None:
-    """Card m55-loader-r6, item 2: a factor read at a date on or after the seal start never uses a row from
-    before the seal, even inside the one-month as-of age. Real seal dates on a direct read; then S2 end to end with
-    a seal moved to 2000-04-26 and no rows of any PERMNO in it: q's known date 2000-04-30 falls in it."""
     extra = pd.DataFrame({"permno": 999, "date": pd.to_datetime(["2019-07-29", "2019-07-30", "2020-08-03"]),
                           "ret": 0.0, "prc": 10.0, "shrout": 1.0, "cfacpr": 1.0, "cfacshr": 1.0})
     data = sig._Signals(replace(base, daily=pd.concat([base.daily, extra], ignore_index=True)))
@@ -613,7 +563,7 @@ def test_s2_factor_read_across_the_seal_is_not_known(base: sig.SignalInputs, mon
                        index_daily=world.index_daily[~world.index_daily["date"].between(*gap, inclusive="left")])
 
     split = sealed(split_world(inputs, "2000-04-27"))
-    assert isinstance(at_r(split)["S2"], float)                  # the real seal is elsewhere: the defect shows
+    assert isinstance(at_r(split)["S2"], float)
     monkeypatch.setattr(sig, "SEAL", gap)
     assert at_r(split)["S2"] == at_r(sealed(inputs))["S2"] == "no_market_data"
 
@@ -638,8 +588,6 @@ def test_s2_item_fill_rows_are_used_from_their_own_row(base: sig.SignalInputs) -
 
 
 def test_s2_factor_maximum_age_at_each_basis_date(base: sig.SignalInputs) -> None:
-    """The share factor at a basis date comes from a row at most one month old: q (2000-04-30, Sunday) and the
-    denominator quarter 1998Q1 (1998-04-30)."""
     inputs = hand_inputs(base)
     expected = at_r(inputs)["S2"]
     q = inputs.fund_quarterly
@@ -650,14 +598,13 @@ def test_s2_factor_maximum_age_at_each_basis_date(base: sig.SignalInputs) -> Non
         gone = (d["permno"] == 101) & (d["date"] >= pd.Timestamp(first)) & (d["date"] <= pd.Timestamp(last))
         return replace(inputs, daily=d[~gone])
 
-    assert at_r(without("2000-03-31", "2000-04-30"))["S2"] == expected       # last row 2000-03-30: one month
+    assert at_r(without("2000-03-31", "2000-04-30"))["S2"] == expected
     assert at_r(without("2000-03-30", "2000-04-30"))["S2"] == "stale"
     assert at_r(without("1998-03-31", "1998-04-30"))["S2"] == expected
     assert at_r(without("1998-03-30", "1998-04-30"))["S2"] == six
 
 
 def test_s2_items_before_market_data(base: sig.SignalInputs) -> None:
-    """Producer default 14: q - 4 without EPS and no CRSP rows at all give missing_item, not no_market_data."""
     inputs = hand_inputs(base)
     q = inputs.fund_quarterly
     gone = inputs.daily[inputs.daily["permno"] != 101]
@@ -684,15 +631,12 @@ def test_split_after_the_decision_row_rescales_both_factors(base: sig.SignalInpu
 
 
 def test_s2_reads_only_quarters_whose_report_date_is_usable(base: sig.SignalInputs) -> None:
-    """GPT-R1-M2: q, q - 4, and the denominator quarters each need first row + 1 and rdq + 1 at or before t."""
     inputs = hand_inputs(base)
     q = inputs.fund_quarterly
-    # q - 4 (1999Q1) with a report date after t: not read, so S2 has no value; its EPS cannot move anything.
     late = edit(q, quarter_mask(q, 101, "1999-03-31"), rdq=pd.Timestamp("2001-01-02"))
     assert at_r(replace(inputs, fund_quarterly=late))["S2"] == "not_yet_known"
     no_rdq = edit(q, quarter_mask(q, 101, "1999-03-31"), rdq=pd.NaT)
     assert at_r(replace(inputs, fund_quarterly=no_rdq))["S2"] == "missing_item"
-    # A denominator quarter (1998Q1) with a late or missing rdq drops differences k = 4 and k = 8; six stay valid.
     six = at_r(replace(inputs, fund_quarterly=edit(q, quarter_mask(q, 101, "1998-03-31"), epspxq=np.nan)))["S2"]
     assert six == pytest.approx(0.1 / statistics.stdev([0.08, 0.07, 0.06, 0.04, 0.03, 0.02]), rel=1e-12, abs=0)
     for rdq in (pd.Timestamp("2001-01-02"), pd.NaT):
@@ -700,12 +644,10 @@ def test_s2_reads_only_quarters_whose_report_date_is_usable(base: sig.SignalInpu
         assert at_r(replace(inputs, fund_quarterly=dropped))["S2"] == six
         moved = edit(dropped, quarter_mask(q, 101, "1998-03-31"), epspxq=9.0)
         assert at_r(replace(inputs, fund_quarterly=moved))["S2"] == six
-    # The current quarter's rdq is read as known at t: one filled in by a revision after t is missing at t.
     blank = edit(q, quarter_mask(q, 101, "2000-03-31"), rdq=pd.NaT)
     fill = q[quarter_mask(q, 101, "2000-03-31")].assign(known_date=pd.Timestamp("2000-10-02"),
                                                          rdq=pd.Timestamp("1999-01-04"))
     assert at_r(replace(inputs, fund_quarterly=pd.concat([blank, fill], ignore_index=True)))["S2"] == "missing_item"
-    # The first row decides too: a quarter first known after t is not read even when its rdq is old.
     unknown = edit(q, quarter_mask(q, 101, "1998-03-31"), known_date=pd.Timestamp("2001-01-02"))
     assert at_r(replace(inputs, fund_quarterly=unknown))["S2"] == six
     assert at_r(replace(inputs, fund_quarterly=edit(unknown, quarter_mask(q, 101, "1998-03-31"), epspxq=9.0)))[
@@ -713,7 +655,6 @@ def test_s2_reads_only_quarters_whose_report_date_is_usable(base: sig.SignalInpu
 
 
 def test_fiscal_keys_match_years_and_quarters(base: sig.SignalInputs) -> None:
-    """A fiscal year-end change moves datadate to another month; the fiscal keys still match the prior period."""
     before = at_r(base)
     annual = edit(base.fund_annual, annual_mask(base, 101, "1999-12-31"), datadate=pd.Timestamp("1999-11-30"))
     assert at_r(replace(base, fund_annual=annual))["S6"] == before["S6"]
@@ -730,10 +671,7 @@ def test_s5_missing_item_share_by_year(base: sig.SignalInputs) -> None:
     assert share.loc[2000] == pytest.approx(6 / 60) and share.loc[2001] == pytest.approx(12 / 54)
 
 
-# Maximum age ----------------------------------------------------------------------------
-
 def test_max_age_annual(base: sig.SignalInputs) -> None:
-    """S4 uses the record whose fiscal end + 18 months is t; one day earlier it is stale."""
     keep = ~((base.fund_annual["gvkey"] == "G101") & (base.fund_annual["datadate"] >= pd.Timestamp("1999-12-31")))
     for datadate, expected in (("1999-01-28", float), ("1999-01-27", "stale")):
         annual = edit(base.fund_annual[keep], annual_mask(base, 101, "1998-12-31")[keep],
@@ -743,7 +681,6 @@ def test_max_age_annual(base: sig.SignalInputs) -> None:
 
 
 def test_max_age_quarterly(base: sig.SignalInputs) -> None:
-    """S2 and S3 use a report date of t - 6 months; one day earlier they are stale."""
     q, a = base.fund_quarterly, base.announcements
     keep_q = ~((q["gvkey"] == "G101") & (q["datadate"] > pd.Timestamp("1999-12-31")))
     keep_a = ~((a["gvkey"] == "G101") & (a["datadate"] > pd.Timestamp("1999-12-31")))
@@ -757,10 +694,6 @@ def test_max_age_quarterly(base: sig.SignalInputs) -> None:
 
 
 def test_max_age_ibes(base: sig.SignalInputs) -> None:
-    """S1 uses a statistics date of t - 2 months; one day earlier it is stale.
-
-    O3-A1: the 2000-08-15 row (dated after t) stays; the stale age comes from the last row usable at t.
-    """
     ibes = base.ibes
     keep = ~((ibes["ticker"] == "T101") & (ibes["statpers"] > pd.Timestamp("2000-05-31"))
              & (ibes["statpers"] != pd.Timestamp("2000-08-15")))
@@ -771,7 +704,6 @@ def test_max_age_ibes(base: sig.SignalInputs) -> None:
 
 
 def test_absent_anchor_row_is_never_filled(base: sig.SignalInputs) -> None:
-    """GPT-R1-M3: an absent month-end anchor row is no_market_data; a present row with NaN is missing_item."""
     inputs = hand_inputs(base)
     gone = inputs.daily[~daily_mask(base, 101, A)]
     got = at_r(replace(inputs, daily=gone))
@@ -779,16 +711,13 @@ def test_absent_anchor_row_is_never_filled(base: sig.SignalInputs) -> None:
     nan = edit(inputs.daily, daily_mask(base, 101, A), prc=np.nan, shrout=np.nan)
     got = at_r(replace(inputs, daily=nan))
     assert got["S7"] == "missing_item" and got["S8"] == "missing_item"
-    # The 12-month anchor: an absent row in a trading history is no_market_data; no history there is short.
     assert at_r(replace(inputs, daily=inputs.daily[~daily_mask(base, 101, A12)]))["S7"] == "no_market_data"
     young = inputs.daily[~((inputs.daily["permno"] == 101) & (inputs.daily["date"] <= A12))]
     assert at_r(replace(inputs, daily=young))["S7"] == "short_history"
-    # S1 price at the May month end (June revision): absent or NaN types that revision, not a filled price.
     may = daily_mask(base, 101, "2000-05-31")
     two = 3 * (0.0 / 50.0 + 0.1 / 40.0) / 2
     assert at_r(replace(inputs, daily=inputs.daily[~may]))["S1"] == pytest.approx(two, rel=1e-12)
     assert at_r(replace(inputs, daily=edit(inputs.daily, may, prc=np.nan)))["S1"] == pytest.approx(two, rel=1e-12)
-    # A member near exit: permno 105 leaves on 2001-06-29; its 2001-05-31 anchor row is absent.
     day = pd.Timestamp("2001-06-29")
     near = sig.build_signals(replace(base, daily=base.daily[~daily_mask(base, 105, "2001-05-31")]),
                              pd.DatetimeIndex([day]))
@@ -797,16 +726,13 @@ def test_absent_anchor_row_is_never_filled(base: sig.SignalInputs) -> None:
 
 
 def test_s1_split_factor_maximum_age(base: sig.SignalInputs) -> None:
-    """The factor at the March 15 statistics date comes from a row at most one month old (2000-02-15)."""
     inputs = hand_inputs(base)
-    two = 3 * (0.0 / 50.0 + 0.2 / 20.0) / 2                  # the April revision drops out
+    two = 3 * (0.0 / 50.0 + 0.2 / 20.0) / 2
     for last_row, expected in (("2000-02-15", S1_HAND), ("2000-02-14", two)):
         gone = (inputs.daily["permno"] == 101) & (inputs.daily["date"] > pd.Timestamp(last_row)) \
             & (inputs.daily["date"] <= pd.Timestamp("2000-03-15"))
         assert at_r(replace(inputs, daily=inputs.daily[~gone]))["S1"] == pytest.approx(expected, rel=1e-12)
 
-
-# Identity (R3) and backfill -------------------------------------------------------------
 
 def test_ambiguous_link_blanks_only_that_member(base: sig.SignalInputs, base_result: dict) -> None:
     extra = pd.DataFrame({"gvkey": ["G999"], "permno": [102], "linkdt": [pd.Timestamp("2000-01-03")],
@@ -819,7 +745,7 @@ def test_ambiguous_link_blanks_only_that_member(base: sig.SignalInputs, base_res
     for s in sig.SIGNAL_IDS:
         others = [p for p in PERMNOS if p != 102]
         assert_frame_equal(result["values"][s][others], base_result["values"][s][others], check_exact=True)
-        if s in ("S1", "S7"):   # IBES and CRSP signals use no Compustat link
+        if s in ("S1", "S7"):
             assert_frame_equal(result["values"][s], base_result["values"][s], check_exact=True)
 
 
@@ -842,7 +768,6 @@ def ibes_row(ticker_: str, permno: int, sdate: str, edate: str | None = None, sc
 
 def test_ibes_link_score_and_ambiguity(base: sig.SignalInputs, base_result: dict) -> None:
     others = [p for p in PERMNOS if p != 102]
-    # A score above IBES_LINK_MAX_SCORE is no link; it touches only that member and only S1.
     weak = edit(base.ibes_link, base.ibes_link["permno"] == 102, score=2)
     result = sig.build_signals(replace(base, ibes_link=weak), REBALANCES)
     assert (result["reasons"]["S1"][102] == "no_link").all()
@@ -852,14 +777,11 @@ def test_ibes_link_score_and_ambiguity(base: sig.SignalInputs, base_result: dict
     accepted = edit(base.ibes_link, base.ibes_link["permno"] == 102, score=1)
     assert_frame_equal(sig.build_signals(replace(base, ibes_link=accepted), REBALANCES)["values"]["S1"],
                        base_result["values"]["S1"], check_exact=True)
-    # One ticker on two PERMNOs at the statistics dates: both are ambiguous.
     shared = pd.concat([base.ibes_link, ibes_row("T103", 104, "1990-01-01")], ignore_index=True)
     assert at_r(replace(base, ibes_link=shared), permno=103)["S1"] == "ambiguous_link"
     assert at_r(replace(base, ibes_link=shared), permno=104)["S1"] == "ambiguous_link"
-    # One PERMNO with two tickers at the statistics dates: ambiguous, even when the second ticker has no rows.
     two = pd.concat([base.ibes_link, ibes_row("T999", 103, "1990-01-01")], ignore_index=True)
     assert at_r(replace(base, ibes_link=two), permno=103)["S1"] == "ambiguous_link"
-    # Two rows of one PERMNO in one statistics month (two tickers on adjacent link dates): ambiguous.
     adjacent = pd.concat([edit(base.ibes_link, base.ibes_link["permno"] == 103, edate=pd.Timestamp("2000-06-10")),
                           ibes_row("T999", 103, "2000-06-11")], ignore_index=True)
     june = ibes_mask(base, 103, "2000-06-15")
@@ -868,10 +790,8 @@ def test_ibes_link_score_and_ambiguity(base: sig.SignalInputs, base_result: dict
     one = pd.concat([edit(base.ibes, june, statpers=pd.Timestamp("2000-06-05"))], ignore_index=True)
     assert at_r(replace(base, ibes_link=adjacent, ibes=one), permno=103)["S1"] == at_r(base, permno=103)["S1"]
     assert at_r(replace(base, ibes_link=adjacent, ibes=rows), permno=103)["S1"] != at_r(base, permno=103)["S1"]
-    # The same pair on two overlapping rows is not ambiguous.
     again = pd.concat([base.ibes_link, ibes_row("T103", 103, "1999-01-04")], ignore_index=True)
     assert at_r(replace(base, ibes_link=again), permno=103) == at_r(base, permno=103)
-    # No link row is no_link; a link that ended before the last three statistics months leaves only old rows.
     assert at_r(replace(base, ibes_link=base.ibes_link[base.ibes_link["permno"] != 104]), permno=104)["S1"] \
         == "no_link"
     ended = edit(base.ibes_link, base.ibes_link["permno"] == 104, edate=pd.Timestamp("2000-04-30"))
@@ -879,30 +799,20 @@ def test_ibes_link_score_and_ambiguity(base: sig.SignalInputs, base_result: dict
 
 
 def test_ibes_ticker_reuse_never_crosses_permnos(base: sig.SignalInputs) -> None:
-    """GPT-R1-M1: T101 is PERMNO 101 to 2000-04-30 and PERMNO 102 from 2000-05-01; no estimate crosses."""
     inputs = hand_inputs(base)
     link = edit(inputs.ibes_link, inputs.ibes_link["permno"].isin([101, 102]), edate=pd.Timestamp("2000-04-30"))
     link = pd.concat([link, ibes_row("T101", 102, "2000-05-01")], ignore_index=True)
     reused = replace(inputs, ibes_link=link)
     got = at_r(reused, permno=102)
     assert isinstance(got["S1"], float)
-    # Changing an estimate that belongs to PERMNO 101 (T101 in March) has no effect on PERMNO 102.
     old = edit(inputs.ibes, ibes_mask(base, 101, "2000-03-15"), meanest=200.0)
     assert at_r(replace(reused, ibes=old), permno=102)["S1"] == got["S1"]
-    # PERMNO 102 reads T102 to April and T101 from May; its April-to-May revision uses the May T101 row.
     new = edit(inputs.ibes, ibes_mask(base, 101, "2000-05-15"), meanest=200.0)
     assert at_r(replace(reused, ibes=new), permno=102)["S1"] != got["S1"]
-    # PERMNO 101 has no row after April: its latest statistics date is too old.
     assert at_r(reused, permno=101)["S1"] == "stale"
 
 
 def test_future_weekend_estimate_must_not_change_s1(base: sig.SignalInputs) -> None:
-    """GPT-R2-M1: an estimate not yet usable at t never changes which monthly row S1 selects.
-
-    T101 moves to a new ticker NEW101 on the same PERMNO. An added NEW101 estimate dated on a Saturday after the
-    last April row (2000-04-29), or on the month-end decision row (2000-06-30), is usable only from the next month
-    end: S1 at 2000-05-01 and 2000-07-03 is bit-identical. Once it is usable, its month has two rows (ambiguous).
-    """
     inputs = hand_inputs(base)
     for end, start, source, added, r, later in (
             ("2000-04-28", "2000-04-29", "2000-04-15", "2000-04-29", "2000-05-01", "2000-06-01"),
@@ -919,7 +829,6 @@ def test_future_weekend_estimate_must_not_change_s1(base: sig.SignalInputs) -> N
 
 
 def test_s1_link_label_reads_only_links_started_by_t(base: sig.SignalInputs, base_result: dict) -> None:
-    """O2-A6: a link row of permno 104 that starts after R leaves the earlier no_link reasons unchanged."""
     none = replace(base, ibes_link=base.ibes_link[base.ibes_link["permno"] != 104])
     upto = REBALANCES[REBALANCES <= R]
     before = sig.build_signals(none, REBALANCES)["reasons"]["S1"]
@@ -932,7 +841,6 @@ def test_s1_link_label_reads_only_links_started_by_t(base: sig.SignalInputs, bas
 
 
 def test_link_dates_bound_the_join(base: sig.SignalInputs) -> None:
-    """A link is used only when it is valid at t."""
     for start, linked in (("2000-07-28", True), ("2000-07-29", False)):
         link = edit(base.link, base.link["permno"] == 101, linkdt=pd.Timestamp(start))
         assert (at_r(replace(base, link=link))["S4"] != "no_link") == linked
@@ -942,7 +850,6 @@ def test_link_dates_bound_the_join(base: sig.SignalInputs) -> None:
 
 
 def test_backfilled_history_is_short(base: sig.SignalInputs) -> None:
-    """A prior fiscal year that became known only later does not count as history at t."""
     old = (base.fund_annual["gvkey"] == "G103") & (base.fund_annual["datadate"] < pd.Timestamp("1999-12-31"))
     annual = edit(base.fund_annual, old, known_date=pd.Timestamp("2001-01-02"))
     got = at_r(replace(base, fund_annual=annual), permno=103)
@@ -951,7 +858,6 @@ def test_backfilled_history_is_short(base: sig.SignalInputs) -> None:
 
 
 def test_boundary_s7_lag_is_twelve_months(base: sig.SignalInputs) -> None:
-    """S7 reads A12 = 1999-06-30, not the month end 11 or 13 months before A."""
     inputs = hand_inputs(base)
     for day, shares in (("1999-07-30", 1050.0), ("1999-05-28", 900.0)):
         inputs = replace(inputs, daily=edit(inputs.daily, daily_mask(base, 101, day), shrout=shares))
@@ -959,7 +865,6 @@ def test_boundary_s7_lag_is_twelve_months(base: sig.SignalInputs) -> None:
 
 
 def test_boundary_s2_needs_six_valid_differences(base: sig.SignalInputs) -> None:
-    """Missing EPS of 1997Q1 and 1997Q2 drops differences k = 8 and k = 7 (six stay); 1997Q3 too leaves five."""
     inputs = hand_inputs(base)
     q = inputs.fund_quarterly
     for datadate in ("1997-03-31", "1997-06-30"):
@@ -993,40 +898,33 @@ def test_boundary_s3_backfill_of_eight_announcements(base: sig.SignalInputs) -> 
 
 
 def test_boundary_annual_lag_must_be_known(base: sig.SignalInputs) -> None:
-    """The prior fiscal year first known after t is no lag: S5 and S6 are short_history, S4 stays valid."""
     annual = edit(base.fund_annual, annual_mask(base, 101, "1998-12-31"), known_date=pd.Timestamp("2001-01-02"))
     got = at_r(replace(base, fund_annual=annual))
     assert got["S5"] == "short_history" and got["S6"] == "short_history" and isinstance(got["S4"], float)
 
 
 def test_s8_market_data_before_book_equity(base: sig.SignalInputs) -> None:
-    """A-4: with both an absent anchor and a non-positive book equity, the market reason wins; a missing book-equity
-    item wins over the market reason (O2-A5)."""
     inputs = hand_inputs(base)
     annual = edit(inputs.fund_annual, annual_mask(base, 101, "1999-12-31"), seq=2.0, txditc=0.0)
     gone = inputs.daily[~daily_mask(base, 101, A)]
     assert at_r(replace(inputs, fund_annual=annual, daily=gone))["S8"] == "no_market_data"
-    # Producer default 14: a missing book-equity item comes before the market read.
     blank = edit(inputs.fund_annual, annual_mask(base, 101, "1999-12-31"), pstkrv=np.nan, pstkl=np.nan, pstk=np.nan)
     assert at_r(replace(inputs, fund_annual=blank, daily=gone))["S8"] == "missing_item"
 
 
 def test_annual_value_waits_six_months_after_fiscal_end(base: sig.SignalInputs) -> None:
-    days = pd.DatetimeIndex(["2000-06-30", "2000-07-03"])   # decision rows 2000-06-29 and 2000-06-30
+    days = pd.DatetimeIndex(["2000-06-30", "2000-07-03"])
     s6 = sig.build_signals(base, days)["values"]["S6"][101]
     at = base.fund_annual.set_index(["gvkey", "datadate"])["at"]
     assert s6.iloc[0] == at[("G101", pd.Timestamp("1998-12-31"))] / at[("G101", pd.Timestamp("1997-12-31"))] - 1
     assert s6.iloc[1] == at[("G101", pd.Timestamp("1999-12-31"))] / at[("G101", pd.Timestamp("1998-12-31"))] - 1
 
 
-# Universe return and coverage -----------------------------------------------------------
-
 def test_missing_index_return_gives_no_market_data(base: sig.SignalInputs) -> None:
     inputs = hand_inputs(base)
     day = inputs.index_daily["date"] == pd.Timestamp("2000-07-25")
     assert at_r(replace(inputs, index_daily=edit(inputs.index_daily, day, ret=np.nan)))["S3"] == "no_market_data"
     assert at_r(replace(inputs, index_daily=inputs.index_daily[~day]))["S3"] == "no_market_data"
-    # Another member's missing return does not touch S3 of permno 101.
     daily = edit(inputs.daily, daily_mask(base, 104, "2000-07-25"), ret=np.nan)
     assert at_r(replace(inputs, daily=daily))["S3"] == at_r(inputs)["S3"]
     assert at_r(replace(inputs, daily=daily), permno=104)["S3"] == "no_market_data"
@@ -1045,38 +943,34 @@ def coverage_panels(invalid: dict[pd.Timestamp, int], members: int = 10, start: 
 def test_real_start_at_the_80_percent_boundary() -> None:
     year = {d: 2 for d in pd.date_range("1990-01-31", "1990-12-31", freq="ME")}   # exactly 80 percent valid
     assert sig.real_start(*coverage_panels(year)) == 1990
-    year[pd.Timestamp("1990-06-30")] = 3                                            # one month at 70 percent
+    year[pd.Timestamp("1990-06-30")] = 3
     assert sig.real_start(*coverage_panels(year)) == 1991
-    year[pd.Timestamp("1992-12-31")] = 3                                            # the last year fails
+    year[pd.Timestamp("1992-12-31")] = 3
     assert sig.real_start(*coverage_panels(year)) is None
     assert sig.real_start(*coverage_panels({pd.Timestamp("1991-03-31"): 3})) == 1992
     reasons, members = coverage_panels({})
     assert sig.real_start(reasons, members) == 1990
-    members.loc[pd.Timestamp("1990-05-31")] = False                                # a month without members fails
+    members.loc[pd.Timestamp("1990-05-31")] = False
     assert sig.real_start(reasons, members) == 1991
-    # Non-member cells never count: two invalid members of ten, plus five non-members, is still 80 percent.
     reasons, members = coverage_panels({d: 2 for d in pd.date_range("1990-01-31", "1992-12-31", freq="ME")}, 15)
     members[[10, 11, 12, 13, 14]] = False
     assert sig.real_start(reasons, members) == 1990
 
 
 def test_real_start_needs_complete_years() -> None:
-    """GPT-R1-M4: a year counts only with all twelve months present and passing."""
     def start(drop: list[str], first: str = "1990-01-31", last: str = "1992-12-31") -> int | None:
         reasons, members = coverage_panels({}, start=first, end=last)
         keep = ~reasons.index.isin(pd.DatetimeIndex(drop))
         return sig.real_start(reasons[keep], members[keep])
 
     assert start([]) == 1990
-    assert start([], first="1989-07-31") == 1990               # a partial first year never counts
-    assert start(["1990-06-30"]) == 1991                         # an absent month fails its year
-    assert start([str(d.date()) for d in pd.date_range("1991-01-31", "1991-12-31", freq="ME")]) == 1992   # no 1991
-    assert start([], last="1992-11-30") is None                  # a partial last year never counts
+    assert start([], first="1989-07-31") == 1990
+    assert start(["1990-06-30"]) == 1991
+    assert start([str(d.date()) for d in pd.date_range("1991-01-31", "1991-12-31", freq="ME")]) == 1992
+    assert start([], last="1992-11-30") is None
     assert start([], first="1990-01-31", last="1990-12-31") == 1990
     assert start([], first="1990-02-28", last="1990-12-31") is None
 
-
-# Schema validation ----------------------------------------------------------------------
 
 @pytest.mark.parametrize(("change", "reason"), [
     (lambda i: replace(i, daily=i.daily.drop(columns="cfacshr")), "schema_column_missing"),

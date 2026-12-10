@@ -1,10 +1,3 @@
-"""Milestone 5 step 3: R2, R3, R4, the S3 tests, the random-date null, and the closure rule.
-
-Synthetic fixtures only; no network access and no provider file. The names in
-the section comments follow amendment 3 ``required_tests`` and the step 3
-reporting conventions in ``docs/decision_log.md``.
-"""
-
 from __future__ import annotations
 
 import json
@@ -39,14 +32,6 @@ def trial_like() -> dict:
 
 
 def make_data(seed: int = 3) -> s3.Step3Data:
-    """13 classes x 2 factors, returns 1950-1985 with class means of both signs that move with a volatility regime.
-
-    momentum_1 is absent 1973-12..1974-11, so it is a set member without a
-    trailing return in 1975 and its class return is typed missing in those
-    lookback months. size_1 has no publication year; value_0 and value_1 are
-    published in 1980, so Value has no post-publication member before 1981-03.
-    """
-
     rng = np.random.default_rng(seed)
     index = pd.period_range("1950-01", "1985-12", freq="M")
     names = [f"{s3.slug(name)}_{j}" for name in CLASSES for j in (0, 1)]
@@ -102,8 +87,6 @@ def evaluated(fixture_data: s3.Step3Data) -> dict:
 def month(value: str) -> pd.Period:
     return pd.Period(value, freq="M")
 
-
-# future_perturbation --------------------------------------------------------------
 
 def _decision_state(built: dict, t: pd.Period) -> dict:
     r2 = built["r2"]
@@ -167,11 +150,9 @@ def test_a_signal_month_return_can_change_month_t(fixture_data: s3.Step3Data, bu
                            built["r2"]["means"][list(built["months"]).index(t)], equal_nan=True)
 
 
-# r4_publication_year_weight_level ---------------------------------------------------
-
 def test_r4_publication_year_change_at_or_after_signal_year_leaves_every_r4_quantity_unchanged(
         fixture_data: s3.Step3Data, built: dict) -> None:
-    t = month("1980-02")  # signal month 1979-12; quality_1 is published in 1979
+    t = month("1980-02")
     assert fixture_data.publication_years["quality_1"] == 1979
     later = replace(fixture_data, publication_years={**fixture_data.publication_years, "quality_1": 1983})
     after = s3.build_rules(later, trial_like())
@@ -188,15 +169,12 @@ def test_r4_publication_year_change_at_or_after_signal_year_leaves_every_r4_quan
     pd.testing.assert_frame_equal(built["weights"]["R4"].loc[:t], after["weights"]["R4"].loc[:t])
 
 
-# r4_uncovered_keeps_r1 -----------------------------------------------------------------
-
 def test_r4_uncovered_factor_months_keep_their_exact_r1_weight(fixture_data: s3.Step3Data, built: dict) -> None:
     w1, w4 = built["weights"]["R1"], built["weights"]["R4"]
     forecast = built["forecast"].loc[w1.index]
     uncovered = forecast.isna() & built["in_set"].loc[w1.index]
     assert uncovered.to_numpy().sum() > 0
     np.testing.assert_array_equal(w4.to_numpy()[uncovered.to_numpy()], w1.to_numpy()[uncovered.to_numpy()])
-    # Each reason appears: no publication year, not yet published, missing trailing return, pre-first-fit.
     assert (w4["size_1"] == w1["size_1"]).all()
     assert (w4.loc["1975-01":"1981-02", "value_0"] == w1.loc["1975-01":"1981-02", "value_0"]).all()
     assert built["trailing"].loc["1975-06", "momentum_1"] != built["trailing"].loc["1975-06", "momentum_1"]
@@ -214,12 +192,10 @@ def test_r4_with_fewer_than_two_forecasts_equals_r1() -> None:
     forecast = pd.DataFrame([[0.1, np.nan, np.nan], [0.1, -0.2, 0.3]], index=w1.index, columns=w1.columns)
     w4 = s3.r4_weights(w1, forecast)
     pd.testing.assert_series_equal(w4.iloc[0], w1.iloc[0])
-    multipliers = np.array([1.0, 0.5, 1.5])  # z = 0, -1, 1 from ranks 2, 1, 3
+    multipliers = np.array([1.0, 0.5, 1.5])
     expected = w1.iloc[1].to_numpy() * multipliers / (w1.iloc[1].to_numpy() @ multipliers)
     np.testing.assert_allclose(w4.iloc[1].to_numpy(), expected)
 
-
-# r4_refit_boundary -----------------------------------------------------------------------
 
 def test_r4_refit_uses_no_pair_after_november_and_ignores_december_changes(
         fixture_data: s3.Step3Data, built: dict) -> None:
@@ -239,8 +215,6 @@ def test_r4_refit_uses_no_pair_after_november_and_ignores_december_changes(
     assert moved["fits"][year]["coefficients"] != fit["coefficients"]
 
 
-# r4_shared_state_column --------------------------------------------------------------------
-
 def test_r4_state_columns_shared_by_every_factor_stay_finite_and_every_covered_pair_reaches_the_fit(
         built: dict) -> None:
     design = built["design"]
@@ -257,17 +231,14 @@ def test_r4_state_columns_shared_by_every_factor_stay_finite_and_every_covered_p
         assert fit["training_rows"] == int(design.covered.loc[:cutoff].to_numpy().sum())
 
 
-# r2_hand_computed -------------------------------------------------------------------------------
-
 def test_r2_multipliers_and_weights_match_a_hand_calculation() -> None:
     labels = np.array([[1, 0, 1], [1, 0, 0], [0, 0, 1], [0, 0, 0], [1, 0, 1], [0, 0, 0], [1, 0, 1], [1, 0, 0]],
                       dtype=float)
     values = np.array([[0.01, -0.01, 0.0], [0.02, -0.02, 0.0], [-0.03, 0.05, 0.0], [np.nan, 0.01, 0.0],
                        [0.04, 0.0, 0.0], [0.01, np.nan, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
     tilt = s3.r2_tilt(values, labels, np.array([0, 1, 2, 6]))
-    np.testing.assert_array_equal(tilt["multipliers"][:2], 1.0)  # no history u <= t - 2
+    np.testing.assert_array_equal(tilt["multipliers"][:2], 1.0)
     np.testing.assert_array_equal(tilt["lambdas"][:2], 0.0)
-    # Position 2: history is position 0 only. State 0 is in cell 0 with no past month of that cell.
     np.testing.assert_allclose(tilt["lambdas"][2], [0.0, 1 / 11, 1 / 11])
     np.testing.assert_allclose(tilt["multipliers"][2], [1 + 0.5 * (2 / 11) / 3, 1 - 0.5 * (2 / 11) / 3, 1.0])
     # Position 6: history positions 0..4; state 0 cell 1 has runs at 0-1 and 4 (E = 2), state 1 one run of
@@ -295,12 +266,9 @@ def test_r2_empty_cell_history_contributes_zero() -> None:
     labels = np.array([[1, 1, 1], [1, 1, 1], [0, 1, 1]], dtype=float)
     values = np.array([[0.01], [0.02], [0.03]])
     tilt = s3.r2_tilt(values, labels, np.array([2]))
-    # State 0 is in cell 0, which has no month at position 0: lambda 0 and no contribution.
     np.testing.assert_allclose(tilt["lambdas"][0], [0.0, 1 / 11, 1 / 11])
     np.testing.assert_allclose(tilt["multipliers"][0], [1 + 0.5 * (2 / 11) / 3])
 
-
-# r3_hand_computed -------------------------------------------------------------------------------
 
 def test_r3_sign_tilt_keeps_r1_weight_without_a_signal_and_preserves_the_block_total() -> None:
     index = pd.period_range("1990-01", periods=1, freq="M")
@@ -317,7 +285,7 @@ def test_trailing_return_uses_months_t13_to_t2_and_needs_all_twelve() -> None:
     index = pd.period_range("1990-01", "1991-06", freq="M")
     returns = pd.DataFrame({"a": 0.01, "b": 0.01}, index=index)
     returns.loc["1990-03", "b"] = np.nan
-    t = month("1991-03")  # window 1990-02 .. 1991-01
+    t = month("1991-03")
     trailing = s3.trailing_return(returns, pd.PeriodIndex([t]))
     assert trailing.loc[t, "a"] == pytest.approx(1.01 ** 12 - 1)
     assert math.isnan(trailing.loc[t, "b"])
@@ -325,8 +293,6 @@ def test_trailing_return_uses_months_t13_to_t2_and_needs_all_twelve() -> None:
     later.loc["1991-02":] = 0.5
     assert s3.trailing_return(later, pd.PeriodIndex([t])).loc[t, "a"] == trailing.loc[t, "a"]
 
-
-# label_span ---------------------------------------------------------------------------------------
 
 def test_label_span_starts_at_the_first_month_with_all_labels_and_a_class_return() -> None:
     index = pd.period_range("1990-01", periods=6, freq="M")
@@ -342,7 +308,6 @@ def test_label_span_starts_at_the_first_month_with_all_labels_and_a_class_return
 
 def test_labels_before_the_span_change_neither_observed_nor_shifted_r2(
         fixture_data: s3.Step3Data, built: dict) -> None:
-    # Early market months move market_trend labels before the span start (1953-04 in this fixture) only.
     market = fixture_data.market_monthly.copy()
     market.loc[:"1950-12", "Mkt-RF"] = -market.loc[:"1950-12", "Mkt-RF"] - 0.05
     after = s3.build_rules(replace(fixture_data, market_monthly=market), trial_like())
@@ -359,16 +324,14 @@ def test_labels_before_the_span_change_neither_observed_nor_shifted_r2(
     assert counts["months_before_span_with_defined_label"]["market_trend"] == int(before_span.notna().sum()) > 0
 
 
-# Label boundaries (decision log) ---------------------------------------------------------------------
-
 def test_market_trend_of_exactly_zero_is_down_and_uses_months_t13_to_t2() -> None:
     index = pd.period_range("1990-01", "1991-12", freq="M")
     total = pd.Series(0.0, index=index)
     t = month("1991-03")
     assert s3.market_trend_labels(total, pd.PeriodIndex([t])).iloc[0] == 0.0
-    total.loc["1991-02":] = 0.5  # t-1 and later
+    total.loc["1991-02":] = 0.5
     assert s3.market_trend_labels(total, pd.PeriodIndex([t])).iloc[0] == 0.0
-    total.loc["1990-02"] = 0.01  # t-13
+    total.loc["1990-02"] = 0.01
     assert s3.market_trend_labels(total, pd.PeriodIndex([t])).iloc[0] == 1.0
     total.loc["1990-05"] = np.nan
     assert math.isnan(s3.market_trend_labels(total, pd.PeriodIndex([t])).iloc[0])
@@ -386,7 +349,7 @@ def test_market_volatility_median_expands_through_the_signal_month() -> None:
         past = volatility.loc[:t - 2].dropna()
         expected = (np.nan if len(past) < 60 else float(volatility[t - 2] > np.median(past.to_numpy())))
         assert (math.isnan(expected) and math.isnan(labels[t])) or labels[t] == expected
-    sixtieth = first + 59  # the 60th month-end value
+    sixtieth = first + 59
     assert math.isnan(labels[sixtieth + 1]) and not math.isnan(labels[sixtieth + 2])
     t = month("1996-06")
     last_day = daily.index[daily.index.to_period("M") == t - 2].max()
@@ -417,8 +380,6 @@ def test_credit_spread_compares_month_t3_with_the_median_of_months_t122_to_t3() 
     gap.loc[t - 122, "BAA"] = np.nan
     assert math.isnan(s3.credit_spread_labels(gap, pd.PeriodIndex([t])).iloc[0])
 
-
-# class_return_missing and the class return (decision log) ---------------------------------------------
 
 def test_class_return_is_r1_applied_within_the_class(fixture_data: s3.Step3Data, built: dict) -> None:
     w1 = built["weights"]["R1"]
@@ -454,7 +415,7 @@ def test_lookback_class_months_with_a_missing_member_return_are_left_out_and_cou
     assert (gap == "member_return_missing").all()
     assert evaluated["class_missing"]["lookback_in_span"]["Momentum"]["member_return_missing"] == 12
     values = built["class_values"].copy()
-    values.loc["1973-12":"1974-11", "Momentum"] = 123.0  # would dominate every history if it were used
+    values.loc["1973-12":"1974-11", "Momentum"] = 123.0
     moved = s3.r2_on_months(values, built["labels"], built["span_start"], fixture_data.last, built["months"])
     changed = s3.r2_on_months(built["class_values"], built["labels"], built["span_start"], fixture_data.last,
                               built["months"])
@@ -464,7 +425,7 @@ def test_lookback_class_months_with_a_missing_member_return_are_left_out_and_cou
 
 def test_an_evaluated_month_with_an_empty_class_refuses(fixture_data: s3.Step3Data) -> None:
     returns, missing = fixture_data.returns.copy(), fixture_data.missing.copy()
-    for name in ("debt_issuance_0", "debt_issuance_1"):  # bad data in a lookback month empties 1975-01..1977-07
+    for name in ("debt_issuance_0", "debt_issuance_1"):
         returns.loc["1974-06", name] = np.nan
         missing.loc["1974-06", name] = MISSING_BLANK
     with pytest.raises(PublicDataRefusal, match="no member"):
@@ -488,8 +449,6 @@ def test_subset_r2_span_starts_at_the_first_subset_class_return_and_uses_subset_
     defined = built["labels"].notna().all(axis=1) & values.notna().any(axis=1)
     assert post["span_start"] == str(defined.index[defined.to_numpy().argmax()])
     assert month(post["span_start"]) > built["span_start"]
-    # size_1 has no publication year, so it never enters the subset: moving its returns moves the full-set
-    # Size class but leaves every R2-sub multiplier and weight unchanged.
     returns = fixture_data.returns.copy()
     returns["size_1"] = returns["size_1"] * -3.0
     moved = s3.evaluate(replace(fixture_data, returns=returns), trial_like(), COSTS, draws=3)
@@ -497,8 +456,6 @@ def test_subset_r2_span_starts_at_the_first_subset_class_return_and_uses_subset_
     pd.testing.assert_frame_equal(moved["_post"]["_weights"]["R2"], post["_weights"]["R2"])
     assert not moved["_built"]["class_values"]["Size"].equals(built["class_values"]["Size"])
 
-
-# state_effect_hac -------------------------------------------------------------------------------------------
 
 def test_state_effect_slope_is_the_cell_mean_difference_and_lag0_matches_white() -> None:
     rng = np.random.default_rng(8)
@@ -516,8 +473,6 @@ def test_state_effect_slope_is_the_cell_mean_difference_and_lag0_matches_white()
     assert default["p"] == pytest.approx(2 * (1 - __import__("scipy").stats.norm.cdf(abs(default["t"]))))
     assert s3.state_effect_statistic(y, np.ones_like(d))["status"] == "undefined"
 
-
-# random_date_null --------------------------------------------------------------------------------------------
 
 def test_random_date_offsets_shift_and_pvalue() -> None:
     n = 648
@@ -568,8 +523,6 @@ def test_a_zero_offset_draw_reproduces_the_observed_statistics(evaluated: dict) 
     assert not np.allclose(moved, observed)
 
 
-# s3_family ----------------------------------------------------------------------------------------------------
-
 def test_s3_family_passes_42_observed_pvalues_with_family_size_1047(monkeypatch, fixture_data) -> None:
     calls = []
     original = s3.adjust_pvalues
@@ -591,8 +544,6 @@ def test_s3_family_passes_42_observed_pvalues_with_family_size_1047(monkeypatch,
     assert q.iloc[0] == pytest.approx(min(1.0, 1e-7 * 1047 * sum(1 / k for k in range(1, 1048))))
 
 
-# episode_rule --------------------------------------------------------------------------------------------------
-
 def _alternating(months: pd.PeriodIndex, run: int) -> pd.Series:
     return pd.Series([float((i // run) % 2 == 0) for i in range(len(months))], index=months)
 
@@ -604,13 +555,13 @@ def test_episode_rule_counts_boundary_runs_in_both_halves_and_needs_ten_per_cell
     crossing.loc["1979-11":"1980-02"] = 1.0
     assert s3.episode_count(crossing.loc["1975-01":"1979-12"], 1.0) == 1
     assert s3.episode_count(crossing.loc["1980-01":"1985-12"], 1.0) == 1
-    ten = _alternating(months, 3)  # first half: 20 runs of 3 months, 10 per cell
+    ten = _alternating(months, 3)
     labels = pd.DataFrame({state: ten for state in s3.STATES})
     result = s3.eligibility(labels, bounds)
     assert result["market_trend"]["episodes"]["first_half"] == {"up": 10, "down": 10}
     assert all(result[state]["eligible"] for state in s3.STATES)
     nine = ten.copy()
-    nine.loc["1975-01":"1975-03"] = 0.0  # the first wide run joins the next normal run: 9 wide, 10 normal
+    nine.loc["1975-01":"1975-03"] = 0.0
     labels["credit_spread"] = nine
     result = s3.eligibility(labels, bounds)
     assert result["credit_spread"]["episodes"]["first_half"] == {"wide": 9, "normal": 10}
@@ -624,8 +575,6 @@ def test_state_tests_on_an_ineligible_state_are_description_only_and_cannot_surv
         if not eligible:
             assert effect["survives"] is False
 
-
-# r2_timing_claim ------------------------------------------------------------------------------------------------
 
 def _grid(r1: tuple[float, float], other: tuple[float, float]) -> dict:
     cell = lambda sharpe, drawdown: {"sharpe": sharpe, "max_drawdown": drawdown}  # noqa: E731
@@ -676,8 +625,6 @@ def test_r2_timing_claim_needs_all_six_conditions_including_post_publication() -
     assert s3.r2_timing_claim(losing, 0.001, 0.01, 0.01, good, _states(10), COSTS)["failed"] == ["1"]
 
 
-# closure_rule -------------------------------------------------------------------------------------------------------
-
 def test_closure_rule_closes_on_any_failed_condition_and_ties_below_tolerance_keep_it_open() -> None:
     passing = _grid((1.0, -0.10), (1.1, -0.09))
     assert s3.closure_decision(s3.closure_conditions(passing, "R2", COSTS)) == "open"
@@ -708,8 +655,6 @@ def test_evaluate_applies_the_closure_rule_to_r2_and_reports_margins(evaluated: 
     assert set(evaluated["rule_conditions"]) == {"R0", "R2", "R3", "R4"}
 
 
-# costs ----------------------------------------------------------------------------------------------------------------
-
 def test_tilted_rules_and_post_publication_books_come_from_the_step2_portfolio(
         evaluated: dict) -> None:
     built = evaluated["_built"]
@@ -737,8 +682,6 @@ def test_rule_metrics_are_the_step2_metrics(evaluated: dict) -> None:
     assert evaluated["rules"]["R1"] == step2["R1"] and evaluated["rules"]["R0"] == step2["R0"]
 
 
-# Interval (decision log) --------------------------------------------------------------------------------------------
-
 def test_rule_test_interval_uses_the_hac_standard_error() -> None:
     rng = np.random.default_rng(6)
     difference = pd.Series(0.0005 + rng.normal(0, 0.003, 300))
@@ -752,8 +695,6 @@ def test_rule_test_interval_uses_the_hac_standard_error() -> None:
     constant = s3.rule_test(pd.Series(0.0, index=range(50)))
     assert constant["status"] == "zero_variance" and constant["ci95_monthly"] is None
 
-
-# R4 rank scaling and layout (decision log) -----------------------------------------------------------------------
 
 def test_r4_rank_scaling_uses_average_ranks_and_zero_for_a_single_row() -> None:
     index = pd.period_range("1990-01", periods=3, freq="M")
@@ -790,8 +731,6 @@ def test_r4_has_83_columns_in_the_declared_layout(built: dict) -> None:
     assert list(fit["coefficients"]) == names
 
 
-# trial_file_pins --------------------------------------------------------------------------------------------------------
-
 def test_runner_refuses_unless_every_trial_file_matches_head_and_its_pin(tmp_path: Path) -> None:
     def git(*args: str) -> None:
         subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
@@ -819,8 +758,6 @@ def test_committed_trial_files_match_the_four_pins() -> None:
     assert s3.TRIAL_PINS[s3.AMENDMENT_3_PATH] == "c59f69c8262190ad7a1807d42a02e572667dcffa03c11a11c4d2e17a2bb5bfbb"
     assert set(s3.verify_trial_files(s3.REPO_ROOT)) == set(s3.TRIAL_PINS)
 
-
-# New sources and traits ---------------------------------------------------------------------------------------------------
 
 DAILY_TEXT = """This file was created using the 202608 CRSP database.
 The Tbill return is the simple daily rate.
@@ -884,8 +821,6 @@ def test_manifest_update_adds_step3_sources_and_refuses_a_changed_step2_file(tmp
     with pytest.raises(PublicDataRefusal, match="differs from the manifest"):
         s3.update_manifest(tmp_path, [{**old, "sha256": "c" * 64}], [new], {"commit": "def"})
 
-
-# End to end on the fixture --------------------------------------------------------------------------------------------------
 
 def test_evaluate_and_report_on_the_synthetic_fixture(evaluated: dict) -> None:
     assert evaluated["labels"]["span_start"] == "1953-04"

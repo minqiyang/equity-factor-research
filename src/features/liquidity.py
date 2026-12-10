@@ -1,11 +1,3 @@
-"""Synthetic-first liquidity eligibility helpers.
-
-This module creates date-asset eligibility masks from already-validated local
-or synthetic panels. It does not fetch data, select a portfolio, run a
-backtest, connect to brokerage or execution systems, or make profitability
-claims.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -20,13 +12,6 @@ from features.operators import validate_panel_data
 
 @dataclass(frozen=True)
 class LiquidityUniverseResult:
-    """Liquidity universe mask plus audit metadata.
-
-    The result is a research infrastructure artifact only. It does not contain
-    target weights, trades, returns, benchmark comparisons, or performance
-    interpretation.
-    """
-
     name: str
     universe_mask: pd.DataFrame
     summary: pd.DataFrame
@@ -40,13 +25,6 @@ class LiquidityUniverseResult:
 
 @dataclass(frozen=True)
 class UniverseMaskedSignalsResult:
-    """Universe-masked signal panel plus audit metadata.
-
-    The result is a research infrastructure artifact only. It does not contain
-    target weights, trades, returns, benchmark comparisons, or performance
-    interpretation.
-    """
-
     name: str
     signals: pd.DataFrame
     summary: pd.DataFrame
@@ -85,12 +63,6 @@ def rolling_average_daily_volume(
     *,
     window: int,
 ) -> pd.DataFrame:
-    """Calculate trailing average daily volume with full windows only.
-
-    Missing values are not filled. A window containing any missing volume value
-    produces ``NaN`` for that asset/date.
-    """
-
     _validate_positive_integer(window, "window")
     volume_panel = _validate_volume_panel(volume)
     return volume_panel.rolling(window=window, min_periods=window).mean()
@@ -102,8 +74,6 @@ def rolling_average_dollar_volume(
     *,
     window: int,
 ) -> pd.DataFrame:
-    """Calculate trailing average dollar volume with full windows only."""
-
     _validate_positive_integer(window, "window")
     price_panel, volume_panel = _validate_price_volume_panels(price, volume)
     dollar_volume = price_panel * volume_panel
@@ -152,8 +122,6 @@ def average_dollar_volume_eligibility(
     eligibility_lag: int = 1,
     require_positive_volume_window: bool = True,
 ) -> pd.DataFrame:
-    """Return a lagged eligibility mask from rolling average dollar volume."""
-
     _validate_positive_integer(eligibility_lag, "eligibility_lag")
     _validate_positive_threshold(
         min_average_dollar_volume,
@@ -181,14 +149,6 @@ def construct_liquidity_universe(
     min_assets_per_date: int = 1,
     name: str = "liquidity_universe",
 ) -> LiquidityUniverseResult:
-    """Construct a synthetic/local liquidity universe mask and audit summary.
-
-    Missing eligibility values are counted first, then treated as ineligible.
-    When ``max_assets_per_date`` is supplied, eligible assets are selected by
-    descending ``ranking_metric``; ties retain the input column order. Missing
-    ranking values are counted and excluded from capped selection.
-    """
-
     _validate_non_empty_name(name)
     _validate_positive_integer(min_assets_per_date, "min_assets_per_date")
     if max_assets_per_date is not None:
@@ -264,15 +224,6 @@ def apply_universe_mask_to_signals(
     name: str = "universe_masked_signals",
     min_valid_signals_per_date: int = 1,
 ) -> UniverseMaskedSignalsResult:
-    """Apply an already-constructed universe mask to a signal panel.
-
-    ``True`` universe-mask cells preserve the original signal. ``False`` cells
-    become missing values, not zero scores. Existing signal missing values are
-    preserved. Inputs must already be strictly aligned; this helper never
-    reindexes, forward-fills, backward-fills, or repairs missing universe
-    values.
-    """
-
     _validate_non_empty_name(name)
     _validate_positive_integer(
         min_valid_signals_per_date,

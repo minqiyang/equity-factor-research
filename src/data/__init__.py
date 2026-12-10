@@ -1,5 +1,3 @@
-"""Local data-interface helpers."""
-
 from data.bluechip_cohort import (
     BENCHMARK_SYMBOL,
     BLUECHIP_50_COHORT,

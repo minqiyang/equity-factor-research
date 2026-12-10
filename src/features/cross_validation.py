@@ -1,17 +1,3 @@
-"""Purged and Embargoed Combinatorial Cross-Validation (CPCV).
-
-This module implements financial cross-validation methods designed to prevent
-leakage in time-series data with overlapping labels (e.g. forward-return holding
-periods) and autoregressive serial correlation.
-
-Key components:
-- PurgedGroupTimeSeriesSplit: Scikit-learn compatible cross-validator with
-  label purging and post-test embargo.
-- combinatorial_purged_cross_validation_pbo: Combinatorial Purged Cross-Validation
-  (CPCV) Probability of Backtest Overfitting (PBO) evaluator.
-- cpcv_geometry_unavailable_reason: Typed sample-size check for CPCV split geometry.
-"""
-
 from __future__ import annotations
 
 import itertools
@@ -25,35 +11,6 @@ from sklearn.model_selection import BaseCrossValidator
 
 
 class PurgedGroupTimeSeriesSplit(BaseCrossValidator):
-    """Purged and embargoed cross-validation splitter for financial time series.
-
-    When financial samples have forward-looking return labels (e.g. holding
-    period of H bars), adjacent training and test samples share underlying price
-    information. PurgedGroupTimeSeriesSplit divides time-ordered observations
-    into N contiguous groups, evaluates combinations of k test groups (CPCV),
-    and purges all training samples whose label intervals overlap with the test
-    groups. It additionally applies an embargo window after test groups to
-    prevent autoregressive momentum/volatility leakage.
-
-    Parameters:
-        n_splits: Total number of contiguous time groups (N >= 2). Default 5.
-        n_test_groups: Number of groups selected for testing per split (k >= 1).
-            When n_test_groups = 1, produces standard K-fold purged CV.
-            When n_test_groups > 1, produces Combinatorial Purged CV (C(N, k) splits).
-            Default is 1.
-        holding_periods: Number of periods forward that each sample's label spans.
-            Used to determine label end times when samples_info is not provided.
-            Default is 0 (point-in-time instantaneous labels).
-        embargo_periods: Fixed number of observations after each test group to
-            embargo (drop from training). Default is 0.
-        embargo_pct: Percentage of total observations to embargo after each test
-            group. If both embargo_periods and embargo_pct are given, the larger
-            count is used. Default is 0.0.
-        samples_info: Optional pandas Series or DataFrame mapping sample index to
-            its label end timestamp or integer index. If provided, overrides
-            holding_periods for determining exact label horizons.
-    """
-
     def __init__(
         self,
         n_splits: int = 5,
@@ -100,7 +57,6 @@ class PurgedGroupTimeSeriesSplit(BaseCrossValidator):
         y: Any = None,
         groups: Any = None,
     ) -> int:
-        """Return the number of splitting iterations C(n_splits, n_test_groups)."""
         if groups is not None:
             unique_groups = len(np.unique(groups))
             if unique_groups != self.n_splits:
@@ -115,7 +71,6 @@ class PurgedGroupTimeSeriesSplit(BaseCrossValidator):
         y: Any = None,
         groups: Any = None,
     ) -> Iterator[tuple[np.ndarray, np.ndarray, int, int]]:
-        """Yield (train_indices, test_indices, purge_count, embargo_count)."""
         X_arr = np.asarray(X)
         n_samples = len(X_arr)
         if n_samples < self.n_splits:
@@ -136,7 +91,6 @@ class PurgedGroupTimeSeriesSplit(BaseCrossValidator):
             if np.issubdtype(info_values.dtype, np.integer):
                 sample_ends = info_values.astype(int)
 
-        # Partition indices into n_splits groups
         if groups is None:
             group_splits = np.array_split(indices, self.n_splits)
         else:
@@ -166,7 +120,6 @@ class PurgedGroupTimeSeriesSplit(BaseCrossValidator):
             non_test_mask = np.ones(n_samples, dtype=bool)
             non_test_mask[test_indices] = False
 
-            # 1. Purge: remove training samples whose label window overlaps with any test group
             overlap_mask = np.zeros(n_samples, dtype=bool)
             for t_start, t_end in test_intervals:
                 overlap = (sample_starts <= t_end) & (sample_ends >= t_start)
@@ -174,14 +127,12 @@ class PurgedGroupTimeSeriesSplit(BaseCrossValidator):
 
             purged_mask = non_test_mask & overlap_mask
 
-            # 2. Embargo: remove training samples immediately following each test group
             embargo_mask = np.zeros(n_samples, dtype=bool)
             if embargo_count > 0:
                 for _, t_end in test_intervals:
                     in_embargo = (sample_starts > t_end) & (sample_starts <= t_end + embargo_count)
                     embargo_mask |= in_embargo
 
-            # Non-test rows that were not already purged, but fall in post-test embargo
             effective_embargo_mask = (non_test_mask & ~purged_mask) & embargo_mask
 
             train_mask = non_test_mask & ~purged_mask & ~effective_embargo_mask
@@ -198,7 +149,6 @@ class PurgedGroupTimeSeriesSplit(BaseCrossValidator):
         y: Any = None,
         groups: Any = None,
     ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
-        """Generate indices to split data into training and test set."""
         for train_indices, test_indices, _, _ in self.split_details(X, y=y, groups=groups):
             yield train_indices, test_indices
 
@@ -209,7 +159,6 @@ def _validate_cpcv_parameters(
     holding_periods: int,
     embargo_periods: int,
 ) -> int:
-    """Validate CPCV parameters and return the resolved test-block count."""
     if isinstance(n_splits, bool) or not isinstance(n_splits, int) or n_splits < 4:
         raise ValueError("n_splits must be an integer >= 4")
 
@@ -239,15 +188,6 @@ def cpcv_geometry_unavailable_reason(
     holding_periods: int = 0,
     embargo_periods: int = 0,
 ) -> str | None:
-    """Return a typed reason when the sample is too short for CPCV, else None.
-
-    Reasons:
-        - 'insufficient_rows_for_split_count': fewer than 2 * n_splits rows.
-        - 'insufficient_training_rows_after_purge_and_embargo': some combination
-          keeps fewer than 2 training rows after purging and embargo.
-
-    Invalid parameters raise ValueError; only sample-size shortfalls return a reason.
-    """
     n_test = _validate_cpcv_parameters(n_splits, n_test_splits, holding_periods, embargo_periods)
     if n_rows < 2 * n_splits:
         return "insufficient_rows_for_split_count"
@@ -273,43 +213,6 @@ def combinatorial_purged_cross_validation_pbo(
     embargo_periods: int = 0,
     risk_free_rate: float = 0.0,
 ) -> dict[str, Any]:
-    """Combinatorial Purged Cross-Validation (CPCV) Probability of Backtest Overfitting (PBO).
-
-    Computes PBO under purged and embargoed combinatorial cross-validation.
-    When holding_periods > 0, training samples near test block boundaries whose
-    forward-return labels overlap with the test set are purged. An embargo window
-    is additionally applied to drop post-test training observations.
-
-    When holding_periods = 0 and embargo_periods = 0, this identically reproduces
-    standard Combinatorially Symmetric Cross-Validation (CSCV).
-
-    Args:
-        returns_matrix: 2D DataFrame of shape (T, N) where T >= 2 * n_splits and N >= 2.
-            Must contain finite numeric values.
-        n_splits: Number of contiguous temporal blocks (S >= 4). Default is 8.
-        n_test_splits: Number of out-of-sample test blocks per combination (k).
-            Defaults to n_splits // 2.
-        holding_periods: Forward return label holding horizon (H >= 0). Default is 0.
-        embargo_periods: Observations to embargo after each test block (E >= 0). Default is 0.
-        risk_free_rate: Benchmark or risk-free return subtracted in Sharpe calculation.
-
-    Returns:
-        Dictionary containing:
-            - 'pbo': Probability of Backtest Overfitting (float in [0, 1]).
-            - 'prob_loss': Probability of out-of-sample loss for the IS optimal strategy.
-            - 'n_splits': Total time blocks S.
-            - 'n_test_splits': Test blocks k.
-            - 'n_combinations': Number of combinations C(S, k).
-            - 'holding_periods': Applied forward holding horizon H.
-            - 'embargo_periods': Applied post-test embargo horizon E.
-            - 'mean_purged_samples': Average number of training samples purged per split.
-            - 'mean_embargoed_samples': Average number of training samples embargoed per split.
-            - 'mean_relative_rank': Average OOS relative rank percentile (omega).
-            - 'median_relative_rank': Median OOS relative rank percentile.
-            - 'mean_is_sharpe': Average IS Sharpe ratio of the selected strategies.
-            - 'mean_oos_sharpe': Average OOS Sharpe ratio of the selected strategies.
-            - 'oos_sharpe_distribution': List of OOS Sharpe ratios of chosen strategies.
-    """
     if not isinstance(returns_matrix, pd.DataFrame):
         raise TypeError("returns_matrix must be a pandas DataFrame")
 
@@ -346,7 +249,6 @@ def combinatorial_purged_cross_validation_pbo(
             f"n_splits={n_splits}, holding_periods={holding_periods}, embargo_periods={embargo_periods}"
         )
 
-    # Fast path for classical unpurged symmetric CSCV
     if holding_periods == 0 and embargo_periods == 0 and n_test == n_splits // 2:
         return _fast_symmetric_cscv(
             values=values,
@@ -356,7 +258,6 @@ def combinatorial_purged_cross_validation_pbo(
             rf=rf,
         )
 
-    # General CPCV with PurgedGroupTimeSeriesSplit
     cv = PurgedGroupTimeSeriesSplit(
         n_splits=n_splits,
         n_test_groups=n_test,
@@ -375,7 +276,6 @@ def combinatorial_purged_cross_validation_pbo(
         purged_counts.append(n_purged)
         embargoed_counts.append(n_embargoed)
 
-        # In-sample statistics
         is_data = values[train_idx]
         is_mean = is_data.mean(axis=0)
         is_var = is_data.var(axis=0, ddof=1)
@@ -386,7 +286,6 @@ def combinatorial_purged_cross_validation_pbo(
         best_strategy = int(np.argmax(is_sr))
         is_sharpes.append(float(is_sr[best_strategy]))
 
-        # Out-of-sample statistics
         oos_data = values[test_idx]
         oos_mean = oos_data.mean(axis=0)
         oos_var = oos_data.var(axis=0, ddof=1)
@@ -398,7 +297,6 @@ def combinatorial_purged_cross_validation_pbo(
         oos_sharpes.append(best_oos_sr)
         oos_losses.append(best_oos_sr <= 0.0)
 
-        # Relative rank of best_strategy in OOS Sharpe distribution
         strictly_worse = (oos_sr < best_oos_sr).sum()
         equal = (oos_sr == best_oos_sr).sum() - 1
         rank = 1.0 + strictly_worse + 0.5 * equal
@@ -434,7 +332,6 @@ def _fast_symmetric_cscv(
     n_splits: int,
     rf: float,
 ) -> dict[str, Any]:
-    """Optimized block-summary calculation for standard unpurged symmetric CSCV."""
     blocks = np.array_split(np.arange(n_rows), n_splits)
     block_counts = np.array([len(b) for b in blocks], dtype=float)
     block_sums = np.array([values[b].sum(axis=0) for b in blocks], dtype=float)
@@ -452,7 +349,6 @@ def _fast_symmetric_cscv(
     for is_idx in combinations:
         oos_idx = tuple(all_blocks.difference(is_idx))
 
-        # IS statistics
         is_n = block_counts[list(is_idx)].sum()
         is_sum = block_sums[list(is_idx)].sum(axis=0)
         is_sum_sq = block_sum_sqs[list(is_idx)].sum(axis=0)
@@ -465,7 +361,6 @@ def _fast_symmetric_cscv(
         best_strategy = int(np.argmax(is_sr))
         is_sharpes.append(float(is_sr[best_strategy]))
 
-        # OOS statistics
         oos_n = block_counts[list(oos_idx)].sum()
         oos_sum = block_sums[list(oos_idx)].sum(axis=0)
         oos_sum_sq = block_sum_sqs[list(oos_idx)].sum(axis=0)
@@ -479,7 +374,6 @@ def _fast_symmetric_cscv(
         oos_sharpes.append(best_oos_sr)
         oos_losses.append(bool(best_oos_sr <= 0.0))
 
-        # Relative rank of best_strategy in OOS Sharpe distribution
         strictly_worse = (oos_sr < best_oos_sr).sum()
         equal = (oos_sr == best_oos_sr).sum() - 1
         rank = 1.0 + strictly_worse + 0.5 * equal

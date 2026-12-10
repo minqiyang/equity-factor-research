@@ -247,9 +247,7 @@ def test_alpha_004_hand_calculated_crossing_low_ranks() -> None:
 
     alpha = alpha_004(low)
 
-    # current cs_rank AAA=1.0 occupies average ordinal 7.5 of 9
     assert alpha.iloc[-1, 0] == pytest.approx(-7.5 / 9.0)
-    # current cs_rank BBB=0.5 occupies average ordinal 2.5 of 9
     assert alpha.iloc[-1, 1] == pytest.approx(-2.5 / 9.0)
 
 
@@ -261,8 +259,6 @@ def test_alpha_005_hand_calculated_rank_product() -> None:
     alpha = alpha_005(open_price, close, vwap)
 
     assert alpha.iloc[:9].isna().all().all()
-    # ts_mean(vwap, 10) = 10, 20; open - mean = 2, -5; cs_rank = 1.0, 0.5
-    # close - vwap = 20, 1; cs_rank = 1.0, 0.5; -abs(rank) = -1.0, -0.5
     assert alpha.iloc[-1, 0] == pytest.approx(-1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(-0.25)
 
@@ -295,9 +291,6 @@ def test_alpha_008_hand_calculated_delayed_sum_product() -> None:
     alpha = alpha_008(open_price, returns)
 
     assert alpha.iloc[:14].isna().all().all()
-    # last ts_sum(open, 5) = 14, 5; ts_sum(returns, 5) = 5, 5; product = 70, 25
-    # delayed product from index 4 = 25, 25; difference = 45, 0
-    # cs_rank = 1.0, 0.5 then multiply by -1
     assert alpha.iloc[-1, 0] == pytest.approx(-1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(-0.5)
 
@@ -313,9 +306,6 @@ def test_alpha_010_trend_continuation_and_reversal_branches() -> None:
     alpha = alpha_010(close)
 
     assert alpha.iloc[:4].isna().all().all()
-    # AAA deltas all +1, ts_min(4) > 0 -> keep +1
-    # BBB deltas all -1, ts_max(4) < 0 -> keep -1
-    # cs_rank(1, -1) = 1.0, 0.5
     assert alpha.iloc[-1, 0] == pytest.approx(1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(0.5)
 
@@ -330,9 +320,6 @@ def test_alpha_010_mixed_window_uses_negative_delta() -> None:
 
     alpha = alpha_010(close)
 
-    # AAA last four deltas: +2, -1, +2, -1; min < 0 and max > 0 -> -delta = 1
-    # BBB last four deltas all +1 -> keep +1
-    # cs_rank of (1, 1) is a two-way tie at 0.75
     assert alpha.iloc[-1, 0] == pytest.approx(0.75)
     assert alpha.iloc[-1, 1] == pytest.approx(0.75)
 
@@ -375,8 +362,6 @@ def test_alpha_013_identical_ranked_panels_have_equal_negative_tie() -> None:
     alpha = alpha_013(close, volume)
 
     assert alpha.iloc[:4].isna().all().all()
-    # both assets have the same 5-day rank covariance, so cs_rank is a tie
-    # at 0.75 and the alpha is -0.75
     assert alpha.iloc[-1, 0] == pytest.approx(-0.75)
     assert alpha.iloc[-1, 1] == pytest.approx(-0.75)
 
@@ -404,9 +389,6 @@ def test_alpha_014_perfect_and_inverse_open_volume_correlation() -> None:
     alpha = alpha_014(open_price, volume, returns)
 
     assert alpha.iloc[:9].isna().all().all()
-    # ts_delta(returns, 3) last row = 3, -3; cs_rank = 1.0, 0.5
-    # ts_corr(open, volume, 10) = 1.0, -1.0
-    # -rank * corr = -1.0, 0.5
     assert alpha.iloc[-1, 0] == pytest.approx(-1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(0.5)
 
@@ -428,9 +410,6 @@ def test_alpha_018_hand_calculated_spread_and_correlation() -> None:
     alpha = alpha_018(open_price, close)
 
     assert alpha.iloc[:9].isna().all().all()
-    # AAA: ts_std(|spread|, 5)=0, spread=1, corr=1 -> inner=2
-    # BBB: ts_std(0, 5)=0, spread=0, corr=1 -> inner=1
-    # cs_rank = 1.0, 0.5 then multiply by -1
     assert alpha.iloc[-1, 0] == pytest.approx(-1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(-0.5)
 
@@ -444,10 +423,6 @@ def test_alpha_020_hand_calculated_delayed_ohlc_ranks() -> None:
     alpha = alpha_020(open_price, high, low, close)
 
     assert alpha.iloc[0].isna().all()
-    # open - delay(high) = 1, -7 -> ranks 1.0, 0.5
-    # open - delay(close) = 2, -4 -> ranks 1.0, 0.5
-    # open - delay(low) = 5, 3 -> ranks 1.0, 0.5
-    # product * -1 = -1.0, -0.125
     assert alpha.iloc[-1, 0] == pytest.approx(-1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(-0.125)
 
@@ -508,9 +483,6 @@ def test_alpha_009_trend_continuation_and_reversal_branches() -> None:
     alpha = alpha_009(close)
 
     assert alpha.iloc[:5].isna().all().all()
-    # AAA deltas all +1, ts_min(5) > 0 -> keep +1
-    # BBB deltas all -1, ts_max(5) < 0 -> keep -1
-    # cs_rank(1, -1) = 1.0, 0.5
     assert alpha.iloc[-1, 0] == pytest.approx(1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(0.5)
     assert_frame_equal(alpha, cs_rank(worldquant_alpha_009(close)))
@@ -526,8 +498,6 @@ def test_alpha_009_mixed_window_uses_negative_delta() -> None:
 
     alpha = alpha_009(close)
 
-    # AAA last five deltas mixed -> -delta = -2; BBB all +1 -> keep +1
-    # cs_rank(-2, 1) = 0.5, 1.0
     assert alpha.iloc[-1, 0] == pytest.approx(0.5)
     assert alpha.iloc[-1, 1] == pytest.approx(1.0)
 
@@ -545,10 +515,6 @@ def test_alpha_017_hand_calculated_rank_product() -> None:
     alpha = alpha_017(close, volume)
 
     assert alpha.iloc[:23].isna().all().all()
-    # ts_rank(close, 10): AAA current max -> 1.0; BBB current min -> 0.1
-    # cs_rank of those values -> 1.0, 0.5 then multiply by -1
-    # second close delta is 0, 0; cs_rank tie at 0.75
-    # volume/adv20 is 1, 1; ts_rank of a 5-way tie is 0.6; cs_rank tie 0.75
     assert alpha.iloc[-1, 0] == pytest.approx(-1.0 * 0.75 * 0.75)
     assert alpha.iloc[-1, 1] == pytest.approx(-0.5 * 0.75 * 0.75)
 
@@ -566,8 +532,6 @@ def test_alpha_019_hand_calculated_signed_move_and_return_sum() -> None:
     alpha = alpha_019(close, returns)
 
     assert alpha.iloc[:249].isna().all().all()
-    # (close - delay(close, 7)) + delta(close, 7) = 2 * delta; signs +1, -1
-    # ts_sum(returns, 250) = 2.5, 5.0; 1 + rank(1 + sum) = 1.5, 2.0
     assert alpha.iloc[-1, 0] == pytest.approx(-1.5)
     assert alpha.iloc[-1, 1] == pytest.approx(2.0)
 
@@ -583,8 +547,6 @@ def test_alpha_023_mean_gate_keeps_incomplete_windows_missing() -> None:
     alpha = alpha_023(high)
 
     assert alpha.iloc[:19].isna().all().all()
-    # AAA last high 20 > mean 10.5, delta(high, 2) = 2 -> -2
-    # BBB last high 1 < mean 10.5 -> 0
     assert alpha.iloc[-1, 0] == pytest.approx(-2.0)
     assert alpha.iloc[-1, 1] == pytest.approx(0.0)
 
@@ -609,7 +571,6 @@ def test_alpha_028_scale_of_correlation_plus_typical_minus_close() -> None:
     alpha = alpha_028(close, high, low, volume, adv20=adv20)
 
     assert alpha.iloc[:4].isna().all().all()
-    # corr = 1, -1; typical equals close, so inner = corr; scale abs-sum 2 -> 0.5, -0.5
     assert alpha.iloc[-1, 0] == pytest.approx(0.5)
     assert alpha.iloc[-1, 1] == pytest.approx(-0.5)
     inner = ts_corr(adv20, low, 5) + (high + low) / 2.0 - close
@@ -622,7 +583,6 @@ def test_alpha_033_hand_calculated_open_close_ratio_rank() -> None:
 
     alpha = alpha_033(open_price, close)
 
-    # AAA: -1 * (1 - 1) = 0; BBB: -1 * (1 - 2) = 1; cs_rank = 0.5, 1.0
     assert alpha.iloc[-1, 0] == pytest.approx(0.5)
     assert alpha.iloc[-1, 1] == pytest.approx(1.0)
 
@@ -650,8 +610,6 @@ def test_alpha_038_hand_calculated_close_rank_and_open_ratio() -> None:
     alpha = alpha_038(open_price, close)
 
     assert alpha.iloc[:9].isna().all().all()
-    # ts_rank(close, 10): 1.0, 0.1; cs_rank -> 1.0, 0.5; times -1
-    # close/open = 1, 1; cs_rank tie 0.75
     assert alpha.iloc[-1, 0] == pytest.approx(-0.75)
     assert alpha.iloc[-1, 1] == pytest.approx(-0.375)
 
@@ -720,8 +678,6 @@ def test_alpha_021_volume_ratio_branch_when_range_is_tight() -> None:
 
     alpha = alpha_021(close, volume)
 
-    # constant close: cond1 and cond2 are false; AAA volume/adv20 < 1 -> -1
-    # BBB volume/adv20 = 1, not < 1 -> +1
     assert alpha.iloc[-1, 0] == pytest.approx(-1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(1.0)
 
@@ -738,9 +694,6 @@ def test_alpha_024_mean_drift_gate_and_incomplete_windows() -> None:
     alpha = alpha_024(close)
 
     assert alpha.iloc[:199].isna().all().all()
-    # AAA: delta(mean100, 100)/delay(close, 100) = 100/100 = 1.0 > 0.05
-    # else branch -delta(close, 3) = -3
-    # BBB constant: ratio 0 <= 0.05, close - ts_min = 0 -> 0
     assert alpha.iloc[-1, 0] == pytest.approx(-3.0)
     assert alpha.iloc[-1, 1] == pytest.approx(0.0)
 
@@ -774,8 +727,6 @@ def test_alpha_030_sign_sum_rank_and_volume_ratio() -> None:
     alpha = alpha_030(close, volume)
 
     assert alpha.iloc[:19].isna().all().all()
-    # AAA deltas +1, sign_sum=3; BBB deltas -1, sign_sum=-3
-    # cs_rank 1.0, 0.5; (1 - rank) * 5 / 20 = 0.0, 0.125
     assert alpha.iloc[-1, 0] == pytest.approx(0.0)
     assert alpha.iloc[-1, 1] == pytest.approx(0.125)
 
@@ -793,8 +744,6 @@ def test_alpha_032_nested_scale_of_delayed_vwap_correlation() -> None:
     alpha = alpha_032(close, vwap)
 
     assert alpha.iloc[:234].isna().all().all()
-    # corr(vwap, delay(close, 5), 230) = 1; scale -> 0.5, 0.5; 20 * 0.5 = 10
-    # mean7 - close = -3, +3; inner 7, 13; scale abs-sum 20 -> 0.35, 0.65
     assert alpha.iloc[-1, 0] == pytest.approx(0.35)
     assert alpha.iloc[-1, 1] == pytest.approx(0.65)
 
@@ -811,9 +760,6 @@ def test_alpha_034_hand_calculated_vol_and_delta_ranks() -> None:
     alpha = alpha_034(close, returns)
 
     assert alpha.iloc[:4].isna().all().all()
-    # std2/std5 both 0.5/sqrt(2); cs_rank tie 0.75; 1 - rank = 0.25
-    # delta close +1, -1; cs_rank 1.0, 0.5; 1 - rank = 0.0, 0.5
-    # inner 0.25, 0.75 -> cs_rank 0.5, 1.0
     assert alpha.iloc[-1, 0] == pytest.approx(0.5)
     assert alpha.iloc[-1, 1] == pytest.approx(1.0)
 
@@ -834,9 +780,6 @@ def test_alpha_035_hand_calculated_volume_range_and_return_ranks() -> None:
     alpha = alpha_035(high, low, close, volume, returns)
 
     assert alpha.iloc[:31].isna().all().all()
-    # AAA: ts_rank(volume, 32)=1, (close+high-low) current max so 1-1=0
-    # BBB: volume rank 1/32, range rank 1/16, 1 - 1/16 = 15/16
-    # return 32-way tie rank 16.5/32; 1 - 16.5/32 = 15.5/32
     assert alpha.iloc[-1, 0] == pytest.approx(0.0)
     assert alpha.iloc[-1, 1] == pytest.approx((1.0 / 32.0) * (15.0 / 16.0) * (15.5 / 32.0))
 
@@ -855,9 +798,6 @@ def test_alpha_039_hand_calculated_decayed_volume_and_return_sum() -> None:
     alpha = alpha_039(close, volume, returns)
 
     assert alpha.iloc[:249].isna().all().all()
-    # volume/adv20 = 1; decay_linear of ones is 1; cs_rank tie 0.75
-    # delta(close, 7) * 0.25 = 1.75, -1.75; -cs_rank = -1.0, -0.5
-    # 1 + cs_rank(sum 250) = 1.5, 2.0
     assert alpha.iloc[-1, 0] == pytest.approx(-1.5)
     assert alpha.iloc[-1, 1] == pytest.approx(-1.0)
     assert_frame_equal(alpha, alpha_039(close, volume, returns, ts_mean(volume, 20)))
@@ -876,8 +816,6 @@ def test_alpha_043_hand_calculated_volume_ratio_and_negative_delta_ranks() -> No
     alpha = alpha_043(close, volume)
 
     assert alpha.iloc[:38].isna().all().all()
-    # volume/adv20 = 1; 20-way ts_rank tie 10.5/20
-    # -delta(close, 7) is a constant 8-way tie 4.5/8
     expected = (10.5 / 20.0) * (4.5 / 8.0)
     assert alpha.iloc[-1, 0] == pytest.approx(expected)
     assert alpha.iloc[-1, 1] == pytest.approx(expected)
@@ -902,8 +840,6 @@ def test_alpha_045_hand_calculated_delayed_mean_and_sum_correlation() -> None:
     alpha = alpha_045(close, volume)
 
     assert alpha.iloc[:24].isna().all().all()
-    # delay-mean * corr(close, volume, 2) = 10.5 * 1 and 15.5 * -1
-    # cs_rank 1.0, 0.5; sum5 vs sum20 2-window corr = 1, 1; cs_rank tie 0.75
     assert alpha.iloc[-1, 0] == pytest.approx(0.75)
     assert alpha.iloc[-1, 1] == pytest.approx(0.375)
 
@@ -919,8 +855,6 @@ def test_alpha_049_jump_gate_keeps_incomplete_windows_missing() -> None:
     alpha = alpha_049(close)
 
     assert alpha.iloc[:10].isna().all().all()
-    # AAA (0 - 10) / 10 = -1 < -0.1 -> 1
-    # BBB constant -> -delta = 0
     assert alpha.iloc[-1, 0] == pytest.approx(1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(0.0)
     assert np.isnan(alpha.iloc[1, 0])
@@ -937,8 +871,6 @@ def test_alpha_051_jump_gate_keeps_incomplete_windows_missing() -> None:
     alpha = alpha_051(close)
 
     assert alpha.iloc[:20].isna().all().all()
-    # AAA (0 - 20) / 20 = -1 < -0.05 -> 1
-    # BBB constant -> -delta = 0
     assert alpha.iloc[-1, 0] == pytest.approx(1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(0.0)
 
@@ -952,8 +884,6 @@ def test_alpha_053_hand_calculated_range_delta() -> None:
     alpha = alpha_053(high, low, close)
 
     assert alpha.iloc[:9].isna().all().all()
-    # AAA inner 0.5 then -1; delta9 = -1.5; * -1 = 1.5
-    # BBB inner 0; delta = 0
     assert alpha.iloc[-1, 0] == pytest.approx(1.5)
     assert alpha.iloc[-1, 1] == pytest.approx(0.0)
 
@@ -1012,8 +942,6 @@ def test_alpha_060_hand_calculated_scaled_inner_and_argmax() -> None:
     alpha = alpha_060(high, low, close, volume)
 
     assert alpha.iloc[:9].isna().all().all()
-    # inner 1.0, -1.0; cs_rank 1.0, 0.5; scale 2/3, 1/3; 2*scale = 4/3, 2/3
-    # ts_argmax 10, 1; same scale 2/3, 1/3; difference 2/3, 1/3; * -1
     assert alpha.iloc[-1, 0] == pytest.approx(-2.0 / 3.0)
     assert alpha.iloc[-1, 1] == pytest.approx(-1.0 / 3.0)
 
@@ -1079,7 +1007,6 @@ def test_alpha_022_matching_high_volume_delta_corr_is_zero() -> None:
     alpha = alpha_022(high, volume, close)
 
     assert alpha.iloc[:19].isna().all().all()
-    # corr(high, volume, 5) is 1 after the window fills, so delta 5 of that is 0
     assert alpha.iloc[-1, 0] == pytest.approx(0.0)
     assert alpha.iloc[-1, 1] == pytest.approx(0.0)
 
@@ -1095,8 +1022,6 @@ def test_alpha_025_hand_calculated_product_rank() -> None:
     alpha = alpha_025(high, close, returns, volume, vwap)
 
     assert alpha.iloc[:19].isna().all().all()
-    # last returns 0.1, -0.1; adv20=10; vwap=1; high-close=1
-    # inner (-ret)*adv20*vwap*(high-close) = -1, +1; cs_rank 0.5, 1.0
     assert alpha.iloc[-1, 0] == pytest.approx(0.5)
     assert alpha.iloc[-1, 1] == pytest.approx(1.0)
     assert_frame_equal(
@@ -1118,9 +1043,6 @@ def test_alpha_031_hand_calculated_decay_and_signed_scale() -> None:
     alpha = alpha_031(close, volume)
 
     assert alpha.iloc[:30].isna().all().all()
-    # term1: delta(close,10) ranks 1.0, 0.5; decay of -rank keeps order; cs_rank 0.5, 1.0
-    # term2: -delta(close,3) ranks 0.5, 1.0
-    # term3: corr(adv20, decay_linear(volume,20), 12) ~ 1; scale 0.5; sign +1
     assert alpha.iloc[-1, 0] == pytest.approx(2.0)
     assert alpha.iloc[-1, 1] == pytest.approx(3.0)
     assert_frame_equal(alpha, alpha_031(close, volume, ts_mean(volume, 20)))
@@ -1156,10 +1078,6 @@ def test_alpha_036_matches_weighted_rank_sum_formula() -> None:
         alpha,
         alpha_036(open_price, close, volume, returns, vwap, adv20),
     )
-    # close-open vs delayed volume: corr +1 / -1, then 2.21 * cs_rank -> 2.21, 1.105
-    # open-close ranks 0.5, 1.0 * 0.7 -> 0.35, 0.70
-    # delayed -returns both current-max in the 5-window; 0.73 * 0.75 = 0.5475
-    # (mean200 - open) * (close - open) ties; 0.6 * 0.75 = 0.45
     assert alpha.iloc[-1, 0] == pytest.approx(2.21 + 0.35 + 0.5475 + 0.45 + 0.75, abs=0.5)
     assert alpha.iloc[-1, 1] == pytest.approx(1.105 + 0.70 + 0.5475 + 0.45 + 0.75, abs=0.5)
 
@@ -1177,8 +1095,6 @@ def test_alpha_037_hand_calculated_delayed_spread_correlation() -> None:
     alpha = alpha_037(open_price, close)
 
     assert alpha.iloc[:200].isna().all().all()
-    # open-close = close; delay vs close corr is +1 for both trending series
-    # cs_rank of 1,1 ties at 0.75; cs_rank(open-close) last 1.0, 0.5
     assert alpha.iloc[-1, 0] == pytest.approx(1.75)
     assert alpha.iloc[-1, 1] == pytest.approx(1.25)
 
@@ -1195,7 +1111,6 @@ def test_alpha_040_matching_high_volume_std_rank() -> None:
     alpha = alpha_040(high, volume)
 
     assert alpha.iloc[:9].isna().all().all()
-    # std of 1..10 equals std of 10..1; cs_rank tie 0.75; corr(high, volume)=1
     assert alpha.iloc[-1, 0] == pytest.approx(-0.75)
     assert alpha.iloc[-1, 1] == pytest.approx(-0.75)
 
@@ -1218,7 +1133,6 @@ def test_alpha_042_hand_calculated_vwap_close_rank_ratio() -> None:
 
     alpha = alpha_042(close, vwap)
 
-    # vwap-close 2, 0 -> ranks 1.0, 0.5; vwap+close 4, 4 -> 0.75, 0.75
     assert alpha.iloc[-1, 0] == pytest.approx(1.0 / 0.75)
     assert alpha.iloc[-1, 1] == pytest.approx(0.5 / 0.75)
 
@@ -1247,7 +1161,6 @@ def test_alpha_044_oscillating_high_tracks_volume_ranks() -> None:
     alpha = alpha_044(high, volume)
 
     assert alpha.iloc[:4].isna().all().all()
-    # high is an affine transform of cs_rank(volume), so corr is 1 and alpha is -1
     assert alpha.iloc[-1, 0] == pytest.approx(-1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(-1.0)
 
@@ -1263,8 +1176,6 @@ def test_alpha_046_drift_gates_keep_incomplete_windows_missing() -> None:
     alpha = alpha_046(close)
 
     assert alpha.iloc[:20].isna().all().all()
-    # linear AAA: drift = 0, else branch -(close - delay1) = -1
-    # constant BBB: drift = 0, else branch 0
     assert alpha.iloc[-1, 0] == pytest.approx(-1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(0.0)
 
@@ -1275,7 +1186,6 @@ def test_alpha_046_drift_gates_keep_incomplete_windows_missing() -> None:
         }
     )
     jumped_alpha = alpha_046(jumped)
-    # AAA drift = 1.0 > 0.25 -> -1; BBB drift = -1.0 < 0 -> +1
     assert jumped_alpha.iloc[-1, 0] == pytest.approx(-1.0)
     assert jumped_alpha.iloc[-1, 1] == pytest.approx(1.0)
     assert np.isnan(alpha.iloc[1, 0])
@@ -1293,7 +1203,6 @@ def test_alpha_050_oscillating_self_correlation_max_rank() -> None:
     alpha = alpha_050(volume, vwap)
 
     assert alpha.iloc[:8].isna().all().all()
-    # self-corr is 1; cs_rank splits 0.5/1.0; ts_max over 5 days is 1; alpha -1
     assert alpha.iloc[-1, 0] == pytest.approx(-1.0)
     assert alpha.iloc[-1, 1] == pytest.approx(-1.0)
 
@@ -1307,8 +1216,6 @@ def test_alpha_052_hand_calculated_min_delta_return_drift_and_volume_rank() -> N
     alpha = alpha_052(low, returns, volume)
 
     assert alpha.iloc[:239].isna().all().all()
-    # AAA ts_min last=5 vs t-5 min=10; -delta = 5; return drift rank 0.5; vol rank 1
-    # BBB constant low delta 0, so alpha 0
     assert alpha.iloc[-1, 0] == pytest.approx(2.5)
     assert alpha.iloc[-1, 1] == pytest.approx(0.0)
 

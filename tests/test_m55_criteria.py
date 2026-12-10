@@ -1,8 +1,3 @@
-"""Synthetic tests for the Milestone 5.5 screen, shortlist, success, and stop decisions (card m55-criteria).
-
-Every series is generated here; no test reads data or opens a network connection.
-"""
-
 from __future__ import annotations
 
 import math
@@ -38,8 +33,6 @@ def record(ir: float, t: float) -> dict:
     return {"status": "ok", "information_ratio": ir, "hac_t": t, "annual_active_mean": 0.01, "annual_te": 0.02}
 
 
-# Periods and input checks ---------------------------------------------------------------
-
 def test_confirm_window_has_254_months():
     assert len(pd.period_range(crit.CONFIRM_START, crit.CONFIRM_END, freq="M")) == crit.CONFIRM_MONTHS == 254
     assert crit.SCREEN_END + 2 == crit.CONFIRM_START and crit.CONFIRM_END + 1 == crit.CHECK_START
@@ -54,9 +47,9 @@ def test_screen_refuses_one_confirm_month():
     early = pd.period_range("1963-06", "1970-01", freq="M")
     with stops("period_violation"):
         crit.check_series(noise(early, 1), "x", "screen")
-    late_start = pd.period_range("1975-01", "1992-12", freq="M")      # a signal may start after 1963-07
+    late_start = pd.period_range("1975-01", "1992-12", freq="M")
     assert len(crit.check_series(noise(late_start, 1), "x", "screen")) == len(late_start)
-    early_end = pd.period_range("1975-01", "1992-11", freq="M")       # the screen must end at 1992-12
+    early_end = pd.period_range("1975-01", "1992-11", freq="M")
     with stops("period_violation"):
         crit.check_series(noise(early_end, 1), "x", "screen")
     with stops("period_violation"):
@@ -89,23 +82,23 @@ def test_check_period_skips_the_check_gap():
     full = pd.period_range("2014-04", "2025-12", freq="M")
     with stops("seal_month"):
         crit.check_series(noise(full, 1), "x", "check")
-    for month in ("2019-07", "2020-07", "2020-08", "2021-08"):        # seal months and post-seal warm-up
+    for month in ("2019-07", "2020-07", "2020-08", "2021-08"):
         with stops("seal_month"):
             crit.check_series(noise(CHECK.insert(63, pd.Period(month, "M")).sort_values(), 1), "x", "check")
     warm = pd.period_range("2020-08", "2021-08", freq="M")
-    with stops("seal_month"):                        # the old seal-only gap: rows for 2020-08 to 2021-08 after the seal
+    with stops("seal_month"):
         crit.check_series(noise(CHECK.append(warm).sort_values(), 1), "x", "check")
-    with stops("seal_month"):                        # warm-up rows with no row after them
+    with stops("seal_month"):
         crit.check_series(noise(pd.period_range("2014-04", "2019-06", freq="M").append(warm), 1), "x", "check")
-    assert len(crit.check_series(noise(CHECK, 1), "x", "check")) == len(CHECK)    # exactly 2019-07 to 2021-08 skipped
+    assert len(crit.check_series(noise(CHECK, 1), "x", "check")) == len(CHECK)
     before = pd.period_range("2014-04", "2019-06", freq="M")
     assert len(crit.check_series(noise(before, 1), "x", "check")) == len(before)
-    with stops("month_missing"):                     # the check gap is the only allowed gap
+    with stops("month_missing"):
         crit.check_series(noise(CHECK.delete(70), 1), "x", "check")
     with stops("month_missing"):
-        crit.check_series(noise(CHECK.delete(63), 1), "x", "check")       # 2021-09 missing after the gap
+        crit.check_series(noise(CHECK.delete(63), 1), "x", "check")
     spy, low = noise(CHECK, 2, scale=0.04), noise(CHECK, 3, scale=0.03)
-    out = crit.low_risk_check(low, spy)              # the joined months, no fill
+    out = crit.low_risk_check(low, spy)
     assert out["annual_gap"] == pytest.approx(12 * float(np.mean(low.to_numpy() - spy.to_numpy())), rel=1e-12)
     assert CHECK[62] == pd.Period("2019-06", "M") and CHECK[63] == pd.Period("2021-09", "M")
 
@@ -118,7 +111,7 @@ def test_missing_values_and_months_refuse_without_fill():
         saved = broken.copy()
         with stops("missing_return"):
             crit.composite_test(broken, noise(CONFIRM, 2), noise(CONFIRM, 3))
-        assert_series_equal(broken, saved)           # the object passed in was not filled in place
+        assert_series_equal(broken, saved)
     nullable = series.astype("Float64")
     nullable.iloc[10] = pd.NA
     with stops("missing_return"):
@@ -161,8 +154,6 @@ def test_complex_and_boolean_dtypes_refuse_before_any_cast():
         assert bad.dtype == saved.dtype
 
 
-# Annual figures and the screen record ---------------------------------------------------
-
 def test_hand_computed_screen_record():
     months = SCREEN[-36:]
     cw = pd.Series(np.tile([0.01, -0.02, 0.03, 0.00, 0.01, 0.02], 6), index=months)
@@ -195,19 +186,17 @@ def test_undefined_candidate_gets_a_typed_failed_record():
     assert out["shortlist"] == ["S2"] and out["candidates"]["S1"]["shortlisted"] is False
     assert out["candidates"]["S1"]["status"] == "undefined"
     changed = crit.screen({"S1": {"net": cw + 0.002, "cw_net": cw}, "S2": {"net": good, "cw_net": cw}})
-    assert changed["digest_sha256"] != out["digest_sha256"]    # the failed record is hashed
+    assert changed["digest_sha256"] != out["digest_sha256"]
     with stops("record_invalid"):
         crit.freeze_shortlist({"S1": {"information_ratio": 0.5, "hac_t": 2.0}})
 
-
-# Shortlist ------------------------------------------------------------------------------
 
 def test_shortlist_boundary():
     records = {"S1": record(0.2, 1.0), "S2": record(np.nextafter(0.2, 0.0), 2.0),
                "S3": record(0.5, np.nextafter(1.0, 0.0)), "S4": record(0.3, 1.5)}
     out = crit.freeze_shortlist(records)
     assert out["shortlist"] == ["S1", "S4"] and out["decision"] == "shortlist_frozen"
-    assert set(out["candidates"]) == {"S1", "S2", "S3", "S4"}            # failed candidates stay visible
+    assert set(out["candidates"]) == {"S1", "S2", "S3", "S4"}
     assert [out["candidates"][c]["shortlisted"] for c in ("S1", "S2", "S3", "S4")] == [True, False, False, True]
     assert out["rule"] == {"ir_min": 0.2, "t_min": 1.0, "shortlist_cap": 10}
 
@@ -245,8 +234,6 @@ def test_screen_from_series():
     assert crit.screen(candidates)["digest_sha256"] == out["digest_sha256"]
 
 
-# Test A and the primary family ----------------------------------------------------------
-
 def test_intersection_union_picks_larger_p():
     spy, cw = noise(CONFIRM, 1), noise(CONFIRM, 2)
     composite = spy + noise(CONFIRM, 3, mean=0.002, scale=0.005)
@@ -272,10 +259,10 @@ POSITIVE = {"vs_spy": 0.01, "vs_cw": 0.008}
 def test_decide_a_rules():
     assert crit.decide_a(0.03, POSITIVE, POSITIVE, POSITIVE)["label"] == "met"
     assert crit.decide_a(0.08, POSITIVE, POSITIVE, POSITIVE)["label"] == "positive_not_shown"
-    cost = crit.decide_a(0.03, POSITIVE, {"vs_spy": 0.001, "vs_cw": 0.0}, POSITIVE)      # 2x sign must stay > 0
+    cost = crit.decide_a(0.03, POSITIVE, {"vs_spy": 0.001, "vs_cw": 0.0}, POSITIVE)
     assert not cost["passed"] and not cost["conditions"]["cost_2x_means_positive"]
     assert cost["label"] == "not_met_robustness"
-    zero_check = crit.decide_a(0.03, POSITIVE, POSITIVE, {"vs_spy": 0.0, "vs_cw": 0.0})   # zero is not negative
+    zero_check = crit.decide_a(0.03, POSITIVE, POSITIVE, {"vs_spy": 0.0, "vs_cw": 0.0})
     assert zero_check["passed"]
     negative_check = crit.decide_a(0.03, POSITIVE, POSITIVE, {"vs_spy": -1e-9, "vs_cw": 0.01})
     assert not negative_check["passed"] and not negative_check["conditions"]["check_means_not_negative"]
@@ -296,7 +283,7 @@ def test_decide_b_rules():
 def test_decide_b_bootstrap_upper_bound_boundary():
     good = {"annual_gap": 0.0, "vol_ratio": 0.9}
     assert crit.decide_b(0.01, 0.85, np.nextafter(1.0, 0.0), good)["passed"]
-    at_one = crit.decide_b(0.01, 0.85, 1.0, good)                     # O-21: the bound must be below 1.0
+    at_one = crit.decide_b(0.01, 0.85, 1.0, good)
     assert not at_one["passed"] and not at_one["conditions"]["bootstrap_upper_below_one"]
     assert all(v for k, v in at_one["conditions"].items() if k != "bootstrap_upper_below_one")
 
@@ -306,8 +293,6 @@ def test_stop_floor_boundary():
     assert crit.stop_after_confirm(np.nextafter(0.003, 0.0)) == "confirm_below_floor"
     assert crit.stop_after_confirm(-0.01) == "confirm_below_floor"
 
-
-# Test B ---------------------------------------------------------------------------------
 
 def test_non_inferiority_at_margin_and_above():
     spy = noise(CONFIRM, 4)
@@ -327,10 +312,10 @@ def test_bootstrap_ratio_cases():
     same = crit.bootstrap_vol_ratio(spy.to_numpy(), spy.to_numpy())
     assert same["p_vol"] == 1.0 and same["upper_95"] == 1.0
     ratio = crit.annual_vol(spy) / crit.annual_vol(spy.copy())
-    p_b = max(0.0, same["p_vol"])                    # even a perfect non-inferiority p cannot rescue it
+    p_b = max(0.0, same["p_vol"])
     assert ratio == 1.0 and not crit.decide_b(crit.holm_primary(0.0, p_b)["B"], ratio, same["upper_95"],
                                               {"annual_gap": 0.0, "vol_ratio": 0.5})["passed"]
-    with stops("statistic_undefined"):                # a gap of exactly zero has no HAC t
+    with stops("statistic_undefined"):
         crit.low_risk_test(spy.copy(), spy)
 
 
@@ -355,7 +340,6 @@ def gpt_bootstrap_fixture() -> tuple[pd.Series, pd.Series]:
 
 
 def oracle_ratios(low: np.ndarray, spy: np.ndarray, scheme: str = "blocks") -> np.ndarray:
-    """An independent loop: 12-month blocks, starts 0 to n - 12, cut to n; or the i.i.d. or wrapped variants."""
     n, draws, block = len(low), 10_000, 12
     rng = np.random.default_rng(crit.BOOTSTRAP_SEED)
     blocks = math.ceil(n / block)
@@ -377,7 +361,7 @@ def test_bootstrap_matches_independent_oracle():
     ratios = oracle_ratios(low.to_numpy(), spy.to_numpy())
     assert boot["p_vol"] == float(np.mean(ratios >= 1.0)) == 0.0099
     assert boot["upper_95"] == float(np.percentile(ratios, 95.0)) == 0.9882666976280164
-    assert boot["upper_95"] != float(np.percentile(ratios, 90.0))           # not the 90th percentile
+    assert boot["upper_95"] != float(np.percentile(ratios, 90.0))
     for scheme in ("iid", "wrapped"):
         other = oracle_ratios(low.to_numpy(), spy.to_numpy(), scheme)
         assert (float(np.mean(other >= 1.0)), float(np.percentile(other, 95.0))) != (boot["p_vol"], boot["upper_95"])
@@ -388,14 +372,12 @@ def test_bootstrap_rows_are_unwrapped_blocks():
     rows = crit.bootstrap_rows(n)
     assert rows.shape == (10_000, n)
     starts = rows[:, ::12]
-    assert starts.min() == 0 and starts.max() == n - 12            # starts 0 to n - 12, both ends reached
+    assert starts.min() == 0 and starts.max() == n - 12
     for k in range(0, n, 12):
         block = rows[:, k:k + 12]
-        assert (np.diff(block, axis=1) == 1).all()                  # consecutive months, no wrap
+        assert (np.diff(block, axis=1) == 1).all()
     assert rows.max() <= n - 1
 
-
-# Drawdowns ------------------------------------------------------------------------------
 
 def test_drawdown_episodes_hand_built():
     months = pd.period_range("2000-01", "2000-09", freq="M")
@@ -419,8 +401,6 @@ def test_low_risk_reports_drawdowns():
     assert out["drawdown_ratio"] == pytest.approx(crit.drawdown_episodes(0.8 * spy)[0]["depth"] / deepest)
 
 
-# Full primary decision and the secondary family -----------------------------------------
-
 LAG = int(np.floor(4.0 * (len(CONFIRM) / 100.0) ** (2.0 / 9.0)))
 
 
@@ -437,7 +417,6 @@ def with_t(e: pd.Series, t: float) -> pd.Series:
 def wired_inputs(t_spy: float = 4.0, t_cw: float = 4.5, t_ni: float = 4.0, a_spy: pd.Series | None = None,
                  a_cw: pd.Series | None = None, cost_2x_cw: float = 0.0, check_offset: float = 0.001,
                  check_low_scale: float = 0.8) -> tuple[dict, dict, dict]:
-    """Primary inputs whose HAC t values (A against SPY and CW-PIT, B non-inferiority) are set exactly."""
     spy = noise(CONFIRM, 40, mean=0.006, scale=0.04)
     a_spy = with_t(centered(41, 0.005), t_spy) if a_spy is None else a_spy
     a_cw = with_t(centered(42, 0.005), t_cw) if a_cw is None else a_cw
@@ -454,7 +433,7 @@ def wired_inputs(t_spy: float = 4.0, t_cw: float = 4.5, t_ni: float = 4.0, a_spy
 
 
 FROZEN = crit.freeze_shortlist({"S1": record(0.5, 2.0), "S2": record(0.1, 0.5)})
-EXPECTED = FROZEN["digest_sha256"]                   # saved at the original freeze
+EXPECTED = FROZEN["digest_sha256"]
 EMPTY = crit.freeze_shortlist({"S1": record(0.1, 2.0)})
 EMPTY_DIGEST = EMPTY["digest_sha256"]
 
@@ -533,7 +512,6 @@ def test_primary_decision_refuses_a_check_series_in_confirm_months():
 
 def test_frozen_screen_binds_to_the_original_digest():
     confirm, confirm_2x, check = wired_inputs()
-    # GPT regression: a changed shortlist with a correctly recomputed replacement digest.
     replaced = crit.freeze_shortlist({"S1": record(0.5, 2.0), "S2": record(0.5, 2.0)})
     assert replaced["shortlist"] == ["S1", "S2"] and crit.shortlist_digest(replaced) == replaced["digest_sha256"]
     with stops("shortlist_digest_mismatch"):
@@ -584,7 +562,7 @@ def test_secondary_family_by_q_values_and_family_size():
     p = pd.Series({k: v["p_a"] for k, v in out["members"].items()})
     assert [out["members"][k]["q_by"] for k in p.index] == adjust_pvalues(p, method="by").tolist()
     assert out["decides_nothing"] is True and "decides nothing" in out["note"] and out["family_size"] == 3
-    wider = crit.secondary_family(FROZEN, EXPECTED, entries, family_size=9)    # a refused member keeps its slot
+    wider = crit.secondary_family(FROZEN, EXPECTED, entries, family_size=9)
     q9 = adjust_pvalues(p, method="by", family_size=9)
     assert [wider["members"][k]["q_by"] for k in p.index] == q9.tolist()
     assert all(wider["members"][k]["q_by"] >= out["members"][k]["q_by"] for k in p.index)
@@ -595,7 +573,7 @@ def test_secondary_family_by_q_values_and_family_size():
 
 def test_secondary_family_gate():
     entries = secondary_entries(1)
-    with stops("screen_empty_confirm"):               # no entry is read after screen_empty
+    with stops("screen_empty_confirm"):
         crit.secondary_family(EMPTY, EMPTY_DIGEST, {}, family_size=3)
     with stops("screen_empty_confirm"):
         crit.secondary_family(EMPTY, EMPTY_DIGEST, entries, family_size=3)
@@ -603,8 +581,6 @@ def test_secondary_family_gate():
     with stops("shortlist_digest_mismatch"):
         crit.secondary_family(replaced, EXPECTED, entries, family_size=3)
 
-
-# Screen costs ---------------------------------------------------------------------------
 
 def test_screen_cost_schedule_switches():
     dates = pd.DatetimeIndex(["1963-07-31", "1975-04-30", "1975-05-01", "1992-12-31", "1993-01-01", "2001-03-30",
@@ -614,8 +590,6 @@ def test_screen_cost_schedule_switches():
         expected = np.array([[30, 30], [30, 30], [10, 30], [10, 30], [5, 20], [5, 20], [2, 8], [2, 8], [1, 4]])
         assert frame.to_numpy() == pytest.approx(expected * scale), case
 
-
-# Declared blank months (R6, card m55-critmask) ------------------------------------------
 
 def blank(*months: str) -> dict:
     return {pd.Period(m, "M"): "path_break_held" for m in months}
@@ -682,10 +656,10 @@ def test_no_blank_month_gives_the_same_outputs():
 
 def test_blank_month_is_left_out_of_the_screen_statistics():
     net, cw = screen_pair()
-    months = blank("1975-03", "1992-12")              # an inner month and the last screen month
+    months = blank("1975-03", "1992-12")
     out = crit.screen_record(without(net, months), without(cw, months), 0.4, months)
     active = without(net - cw, months)
-    joined = SCREEN[-len(active):]                    # the same values on months with no gap
+    joined = SCREEN[-len(active):]
     reference = crit.screen_record(net.drop(list(months)).set_axis(joined), cw.drop(list(months)).set_axis(joined), 0.4)
     moved = ("first_month", "last_month", "blank_months", "blank_reason_counts")
     assert {k: v for k, v in out.items() if k not in moved} == {k: v for k, v in reference.items() if k not in moved}
@@ -693,16 +667,16 @@ def test_blank_month_is_left_out_of_the_screen_statistics():
     assert out["blank_months"] == {"1975-03": "path_break_held", "1992-12": "path_break_held"}
     assert out["blank_reason_counts"] == {"path_break_held": 2}
     assert out["annual_active_mean"] == pytest.approx(12 * float(active.mean()), rel=1e-12)
-    assert out["hac_t"] == newey_west_mean_tstat(active)          # the months on each side are adjacent
+    assert out["hac_t"] == newey_west_mean_tstat(active)
     zero_filled = (net - cw).where(~(net - cw).index.isin(list(months)), 0.0)
-    assert out["hac_t"] != newey_west_mean_tstat(zero_filled)    # not a zero fill
+    assert out["hac_t"] != newey_west_mean_tstat(zero_filled)
 
 
 def test_minimum_month_rules_count_months_with_values():
     net, cw = screen_pair(months=SCREEN[-37:])
     inner = blank(str(SCREEN[-20]))
     assert crit.screen_record(without(net, inner), without(cw, inner), blank_months=inner)["months"] == 36
-    for months in (blank(str(SCREEN[-20])), blank(str(SCREEN[-36]))):     # an inner and a first month
+    for months in (blank(str(SCREEN[-20])), blank(str(SCREEN[-36]))):
         short_net, short_cw = net.iloc[1:], cw.iloc[1:]
         with stops("screen_too_short"):
             crit.screen_record(without(short_net, months), without(short_cw, months), blank_months=months)
@@ -720,13 +694,13 @@ def test_minimum_month_rules_count_months_with_values():
 def test_blank_month_is_left_out_of_the_confirm_statistics():
     spy = noise(CONFIRM, 72, scale=0.04)
     low = 0.8 * spy + noise(CONFIRM, 73, mean=0.0005, scale=0.01)
-    months = blank("1993-02", "2001-06")              # the first confirm month and an inner month
+    months = blank("1993-02", "2001-06")
     out = crit.low_risk_test(without(low, months), without(spy, months), months)
     lo, sp = without(low, months), without(spy, months)
     assert out["annual_gap"] == crit.annual_mean(lo - sp)
     assert out["t_ni"] == newey_west_mean_tstat(lo - sp + crit.NI_MARGIN / 12)
     assert out["vol_ratio"] == crit.annual_vol(lo) / crit.annual_vol(sp)
-    assert out["bootstrap"] == crit.bootstrap_vol_ratio(lo.to_numpy(), sp.to_numpy())    # 252 months, joined blocks
+    assert out["bootstrap"] == crit.bootstrap_vol_ratio(lo.to_numpy(), sp.to_numpy())
     assert out["bootstrap"] != crit.bootstrap_vol_ratio(low.to_numpy(), spy.to_numpy())
     assert out["largest_drawdowns"] == {"low_risk": crit.drawdown_episodes(lo)[:3],
                                         "spy": crit.drawdown_episodes(sp)[:3]}
@@ -740,13 +714,13 @@ def test_blank_month_is_left_out_of_the_confirm_statistics():
 
 def test_drawdown_path_joins_a_blank_month():
     months = pd.period_range("2000-01", "2000-04", freq="M")
-    returns = pd.Series([0.1, np.nan, -0.1, 0.2], index=months)         # 2000-02 is blank
+    returns = pd.Series([0.1, np.nan, -0.1, 0.2], index=months)
     episodes = crit.drawdown_episodes(returns.drop(months[1]))
     assert [(e["peak_month"], e["trough_month"], e["recovery_month"]) for e in episodes] == [
-        ("2000-01", "2000-03", "2000-04")]                              # no point falls on 2000-02
+        ("2000-01", "2000-03", "2000-04")]
     assert episodes[0]["depth"] == pytest.approx(-0.1)
     zero_filled = crit.drawdown_episodes(returns.fillna(0.0))
-    assert zero_filled[0]["peak_month"] == "2000-02"                    # a zero fill would put a peak on it
+    assert zero_filled[0]["peak_month"] == "2000-02"
 
 
 def test_undeclared_gap_refuses():
@@ -756,17 +730,17 @@ def test_undeclared_gap_refuses():
         with stops("month_missing"):
             crit.screen_record(without(net, months), without(cw, months), blank_months=declared)
     two = blank("1975-03", "1975-04")
-    for declared in (months, blank("1975-04")):                         # only one of the two left-out months declared
+    for declared in (months, blank("1975-04")):
         with stops("month_missing"):
             crit.screen_record(without(net, two), without(cw, two), blank_months=declared)
-    with stops("month_missing"):                                        # a declared month away from the rows
+    with stops("month_missing"):
         crit.check_series(net.iloc[-100:], "x", "screen", blank("1970-01"))
 
 
 def test_declared_month_with_a_row_refuses():
     net, cw = screen_pair()
     months = blank("1975-03")
-    for value in (0.01, np.nan, np.inf):                                # a value, or a NaN row: no fill, no drop
+    for value in (0.01, np.nan, np.inf):
         with_row = net.copy()
         with_row[pd.Period("1975-03", "M")] = value
         saved = with_row.copy()
@@ -776,7 +750,7 @@ def test_declared_month_with_a_row_refuses():
     spy = noise(CONFIRM, 76)
     with stops("blank_month_has_row"):
         crit.low_risk_test(without(spy, blank("2000-01")), spy, blank("2000-01"))
-    for month in ("2014-04", "2015-06", "2025-12"):                     # check period, a row at each declared month
+    for month in ("2014-04", "2015-06", "2025-12"):
         with stops("blank_month_has_row"):
             crit.low_risk_check(noise(CHECK, 79), noise(CHECK, 80), blank(month))
 
@@ -784,23 +758,23 @@ def test_declared_month_with_a_row_refuses():
 def test_pair_must_blank_the_same_months():
     net, cw = screen_pair()
     a, b = blank("1975-03"), blank("1975-04")
-    with stops("blank_month_has_row"):                                  # the CW book keeps a row the candidate blanks
+    with stops("blank_month_has_row"):
         crit.screen_record(without(net, a), cw, blank_months=a)
     with stops("month_missing"):
         crit.screen_record(without(net, a), cw)
-    with stops("blank_month_has_row"):                                  # each book blanks a different month
+    with stops("blank_month_has_row"):
         crit.screen_record(without(net, a), without(cw, b), blank_months={**a, **b})
     with stops("blank_month_has_row"):
         crit.screen({"S1": {"net": without(net, a), "cw_net": cw, "blank_months": a}})
     confirm, confirm_2x, check = wired_inputs()
     m = blank("2000-01")
-    with stops("blank_month_has_row"):                                  # SPY keeps the row
+    with stops("blank_month_has_row"):
         crit.composite_test(without(confirm["composite"], m), confirm["spy"], without(confirm["cw"], m), m)
 
 
 def test_period_rules_with_blank_months():
     net, cw = screen_pair()
-    with stops("period_violation"):                                     # a declared month after the screen
+    with stops("period_violation"):
         crit.check_series(net, "x", "screen", blank("1993-01"))
     with stops("period_violation"):
         crit.check_series(net, "x", "screen", blank("1963-06"))
@@ -809,7 +783,7 @@ def test_period_rules_with_blank_months():
         crit.check_series(confirm, "x", "confirm", blank("1993-01"))
     assert len(crit.check_series(without(confirm, blank("2014-03")), "x", "confirm", blank("2014-03"))) == 253
     check = noise(CHECK, 78)
-    for month in ("2019-07", "2021-08"):                                # the check gap stays the only gap
+    for month in ("2019-07", "2021-08"):
         with stops("seal_month"):
             crit.check_series(check, "x", "check", blank(month))
     for month in ("2014-04", "2019-06", "2021-09", "2025-12"):
@@ -825,7 +799,7 @@ def test_digest_covers_the_blank_months():
                 crit.screen({"S1": {"net": net, "cw_net": cw}})["digest_sha256"]}) == 4
     s1 = first["candidates"]["S1"]
     tampered = {**first, "candidates": {"S1": {**s1, "blank_months": {"1975-04": "path_break_held"}}}}
-    assert crit.shortlist_digest(tampered) != first["digest_sha256"]   # only the listed blank month changed
+    assert crit.shortlist_digest(tampered) != first["digest_sha256"]
     recount = {**first, "candidates": {"S1": {**s1, "blank_reason_counts": {"path_break_held": 2}}}}
     assert crit.shortlist_digest(recount) != first["digest_sha256"]
     assert crit.verify_frozen_screen(first, first["digest_sha256"]) == bool(first["shortlist"])
@@ -847,9 +821,9 @@ def test_primary_decision_with_blank_months():
     assert a["check"]["blank_months"] == b["check"]["blank_months"] == {"2015-06": "path_break_held"}
     assert b["bootstrap"] == crit.low_risk_test(c["low_risk"], c["spy"], cm)["bootstrap"]
     assert b["check"]["vol_ratio"] == crit.low_risk_check(k["low_risk"], k["spy"], km)["vol_ratio"]
-    with stops("month_missing"):                                        # the confirm months are declared, not the check
+    with stops("month_missing"):
         crit.primary_decision(FROZEN, EXPECTED, c, c2, k, cm)
-    with stops("blank_month_has_row"):                                  # the 2x books share SPY and the declaration
+    with stops("blank_month_has_row"):
         crit.primary_decision(FROZEN, EXPECTED, c, confirm_2x, k, cm, km)
     entries = {name: {key: without(s, cm) for key, s in e.items()} for name, e in secondary_entries(2).items()}
     family = crit.secondary_family(FROZEN, EXPECTED, entries, 2, cm)

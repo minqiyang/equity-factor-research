@@ -1,11 +1,3 @@
-"""Observed source-row lag helpers for Demo v0 and the M3-01 demo.
-
-Lag counts observed source rows in the supplied index. The demos keep that
-index. A missing source row remains an omitted observation. Calendar-day
-spans describe wall-time gaps. Invented sessions are refused against the
-declared source index.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -22,15 +14,11 @@ SIGNAL_LAG_UNIT = "observed_source_rows_within_bounded_accounting_slice"
 
 @dataclass(frozen=True)
 class CalendarDaySpanReport:
-    """Wall-time span counts across consecutive observed timestamps."""
-
     pairs_over_one_day: int
     max_span_days: int
 
 
 def report_calendar_day_spans(index: pd.DatetimeIndex) -> CalendarDaySpanReport:
-    """Measure normalized adjacent spans; an index with no pairs reports zero."""
-
     normalized = index.normalize()
     spans = (normalized[1:] - normalized[:-1]).days
     return CalendarDaySpanReport(
@@ -44,8 +32,6 @@ def require_observed_source_index(
     *,
     name: str = "prices",
 ) -> pd.DataFrame:
-    """Return a validated panel whose index is the observed source rows."""
-
     validated = validate_panel_data(panel, name=name)
     if validated.index.hasnans:
         raise ValueError(
@@ -61,8 +47,6 @@ def refuse_inserted_source_rows(
     observed_index: pd.DatetimeIndex,
     name: str = "prices",
 ) -> pd.DataFrame:
-    """Refuse a panel whose index added or dropped observed source rows."""
-
     validated = require_observed_source_index(panel, name=name)
     observed = pd.DatetimeIndex(observed_index)
     extra = validated.index.difference(observed)
@@ -91,8 +75,6 @@ def lag_by_observed_source_rows(
     *,
     name: str = "signals",
 ) -> pd.DataFrame:
-    """Shift panel values by observed source rows."""
-
     if isinstance(lag_periods, bool) or not isinstance(lag_periods, Integral):
         raise TypeError(
             "lag_periods must be a non-boolean integer of at least one"

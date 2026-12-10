@@ -1,11 +1,3 @@
-"""Reusable point-in-time-safe feature operators.
-
-The functions in this module operate on date-indexed asset panels represented
-as pandas DataFrames. Time-series operators use only the current row and
-trailing historical rows. They do not sort data, forward-fill missing values,
-or convert missing data into synthetic observations.
-"""
-
 from __future__ import annotations
 
 import numpy as np
@@ -14,28 +6,6 @@ from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
 
 def validate_panel_data(data: pd.DataFrame, *, name: str = "data") -> pd.DataFrame:
-    """Validate and return a float copy of a date-indexed asset panel.
-
-    Args:
-        data: DataFrame indexed by increasing dates with asset identifiers as
-            columns.
-        name: Human-readable input name used in error messages.
-
-    Returns:
-        A float-typed DataFrame with the same index and columns.
-
-    Raises:
-        TypeError: If ``data`` is not a DataFrame, does not use a DatetimeIndex,
-            or contains non-numeric or boolean columns.
-        ValueError: If the panel is empty, the index is unsorted or duplicated,
-            asset columns are duplicated, or a value is infinite.
-
-    Notes:
-        Missing values in numeric columns are allowed and preserved as ``NaN``.
-        Object, string, category, and boolean columns are rejected instead of
-        being coerced to numeric values.
-    """
-
     if not isinstance(data, pd.DataFrame):
         raise TypeError(f"{name} must be a pandas DataFrame")
 
@@ -75,61 +45,42 @@ def validate_panel_data(data: pd.DataFrame, *, name: str = "data") -> pd.DataFra
 
 
 def delay(data: pd.DataFrame, periods: int = 1) -> pd.DataFrame:
-    """Lag panel values by ``periods`` rows.
-
-    Negative periods are rejected because they would expose future values.
-    """
-
     _validate_non_negative_integer(periods, "periods")
     panel = validate_panel_data(data)
     return panel.shift(periods)
 
 
 def ts_delay(data: pd.DataFrame, periods: int = 1) -> pd.DataFrame:
-    """Alias of :func:`delay` for the WorldQuant-style ``ts_delay(x, d)`` name."""
-
     return delay(data, periods=periods)
 
 
 def delta(data: pd.DataFrame, periods: int = 1) -> pd.DataFrame:
-    """Calculate current value minus the trailing value ``periods`` rows ago."""
-
     _validate_positive_integer(periods, "periods")
     panel = validate_panel_data(data)
     return panel - panel.shift(periods)
 
 
 def ts_delta(data: pd.DataFrame, periods: int = 1) -> pd.DataFrame:
-    """Alias of :func:`delta` for the WorldQuant-style ``ts_delta(x, d)`` name."""
-
     return delta(data, periods=periods)
 
 
 def rolling_mean(data: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Calculate trailing rolling mean with full windows only."""
-
     _validate_positive_integer(window, "window")
     panel = validate_panel_data(data)
     return panel.rolling(window=window, min_periods=window).mean()
 
 
 def ts_mean(data: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Alias of :func:`rolling_mean` for the WorldQuant-style ``ts_mean(x, d)`` name."""
-
     return rolling_mean(data, window)
 
 
 def ts_sum(data: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Calculate trailing rolling sum with full windows only."""
-
     _validate_positive_integer(window, "window")
     panel = validate_panel_data(data)
     return panel.rolling(window=window, min_periods=window).sum()
 
 
 def rolling_std(data: pd.DataFrame, window: int, *, ddof: int = 0) -> pd.DataFrame:
-    """Calculate trailing rolling standard deviation with full windows only."""
-
     _validate_positive_integer(window, "window")
     _validate_non_negative_integer(ddof, "ddof")
     panel = validate_panel_data(data)
@@ -137,36 +88,26 @@ def rolling_std(data: pd.DataFrame, window: int, *, ddof: int = 0) -> pd.DataFra
 
 
 def ts_std(data: pd.DataFrame, window: int, ddof: int = 0) -> pd.DataFrame:
-    """Alias of :func:`rolling_std` for the WorldQuant-style ``ts_std(x, d)`` name."""
-
     return rolling_std(data, window, ddof=ddof)
 
 
 def rolling_min(data: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Calculate trailing rolling minimum with full windows only."""
-
     _validate_positive_integer(window, "window")
     panel = validate_panel_data(data)
     return panel.rolling(window=window, min_periods=window).min()
 
 
 def ts_min(data: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Alias of :func:`rolling_min` for the WorldQuant-style ``ts_min(x, d)`` name."""
-
     return rolling_min(data, window)
 
 
 def rolling_max(data: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Calculate trailing rolling maximum with full windows only."""
-
     _validate_positive_integer(window, "window")
     panel = validate_panel_data(data)
     return panel.rolling(window=window, min_periods=window).max()
 
 
 def ts_max(data: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Alias of :func:`rolling_max` for the WorldQuant-style ``ts_max(x, d)`` name."""
-
     return rolling_max(data, window)
 
 
@@ -193,12 +134,6 @@ def ts_argmin(data: pd.DataFrame, window: int) -> pd.DataFrame:
 
 
 def rolling_corr(left: pd.DataFrame, right: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Calculate asset-wise trailing rolling correlation between matching panels.
-
-    Both inputs must have exactly matching dates and columns. Results require a
-    full trailing window of valid paired observations.
-    """
-
     _validate_minimum_integer(window, "window", minimum=2)
     left_panel, right_panel = _validate_matching_panel_data(left, right)
     result = left_panel.rolling(window=window, min_periods=window).corr(right_panel)
@@ -206,8 +141,6 @@ def rolling_corr(left: pd.DataFrame, right: pd.DataFrame, window: int) -> pd.Dat
 
 
 def ts_corr(x: pd.DataFrame, y: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Alias of :func:`rolling_corr` for the WorldQuant-style ``ts_corr(x, y, d)`` name."""
-
     return rolling_corr(x, y, window)
 
 
@@ -218,12 +151,6 @@ def rolling_cov(
     *,
     ddof: int = 0,
 ) -> pd.DataFrame:
-    """Calculate asset-wise trailing rolling covariance between matching panels.
-
-    Both inputs must have exactly matching dates and columns. Results require a
-    full trailing window of valid paired observations.
-    """
-
     _validate_minimum_integer(window, "window", minimum=2)
     _validate_non_negative_integer(ddof, "ddof")
     left_panel, right_panel = _validate_matching_panel_data(left, right)
@@ -231,8 +158,6 @@ def rolling_cov(
 
 
 def ts_cov(x: pd.DataFrame, y: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Alias of :func:`rolling_cov` for the WorldQuant-style ``ts_cov(x, y, d)`` name."""
-
     return rolling_cov(x, y, window)
 
 
@@ -242,8 +167,6 @@ def cross_sectional_rank(
     method: str = "average",
     ascending: bool = True,
 ) -> pd.DataFrame:
-    """Calculate row-wise percentile ranks across assets."""
-
     panel = validate_panel_data(data)
     return panel.rank(axis=1, method=method, ascending=ascending, pct=True)
 
@@ -254,20 +177,10 @@ def cs_rank(
     method: str = "average",
     ascending: bool = True,
 ) -> pd.DataFrame:
-    """Alias of :func:`cross_sectional_rank` for the ``cs_rank(x)`` name."""
-
     return cross_sectional_rank(data, method=method, ascending=ascending)
 
 
 def decay_linear(data: pd.DataFrame, window: int) -> pd.DataFrame:
-    """Linearly decay-weighted trailing mean with full windows only.
-
-    Weights are ``1, 2, ..., window`` from oldest to newest, so the current
-    observation receives the largest weight. Missing values inside the required
-    window produce ``NaN``. The operator uses only the current row and trailing
-    historical rows; it does not fill or look ahead.
-    """
-
     _validate_positive_integer(window, "window")
     panel = validate_panel_data(data)
     weights = np.arange(1, window + 1, dtype=float)
@@ -285,12 +198,6 @@ def decay_linear(data: pd.DataFrame, window: int) -> pd.DataFrame:
 
 
 def cross_sectional_zscore(data: pd.DataFrame, *, ddof: int = 0) -> pd.DataFrame:
-    """Calculate row-wise z-scores across assets.
-
-    Rows with zero cross-sectional standard deviation return ``NaN`` for valid
-    entries because zero dispersion cannot support a meaningful z-score.
-    """
-
     _validate_non_negative_integer(ddof, "ddof")
     panel = validate_panel_data(data)
     mean = panel.mean(axis=1, skipna=True)
@@ -304,8 +211,6 @@ def winsorize_cross_sectional(
     lower_quantile: float = 0.01,
     upper_quantile: float = 0.99,
 ) -> pd.DataFrame:
-    """Clip each cross-section to row-wise lower and upper quantiles."""
-
     _validate_quantiles(lower_quantile, upper_quantile)
     panel = validate_panel_data(data)
     lower = panel.quantile(lower_quantile, axis=1)
@@ -320,14 +225,6 @@ def ts_rank(
     method: str = "average",
     ascending: bool = True,
 ) -> pd.DataFrame:
-    """Rank the current value inside each asset's full trailing window.
-
-    The percentile rank at date ``t`` uses only values in the trailing window
-    ending at ``t``. Missing values inside the required window produce ``NaN``.
-    Ties are handled by the pandas rank ``method`` argument, with ``"average"``
-    as the default. Ranks use ``pct=True``, so the output is a percentile rank.
-    """
-
     _validate_positive_integer(window, "window")
     panel = validate_panel_data(data)
 
@@ -345,8 +242,6 @@ def ts_rank(
 
 
 def signed_power(data: pd.DataFrame, a: float) -> pd.DataFrame:
-    """Raise absolute values to ``a`` while preserving original signs."""
-
     if a <= 0:
         raise ValueError("a must be positive")
 
@@ -355,11 +250,6 @@ def signed_power(data: pd.DataFrame, a: float) -> pd.DataFrame:
 
 
 def scale(data: pd.DataFrame, a: float = 1.0, *, target_abs_sum: float | None = None) -> pd.DataFrame:
-    """Scale each row so absolute non-missing values sum to ``a``.
-
-    ``target_abs_sum`` is accepted as a keyword alias of ``a``.
-    """
-
     scale_target = a if target_abs_sum is None else target_abs_sum
     if scale_target <= 0:
         raise ValueError("a must be positive")
@@ -370,8 +260,6 @@ def scale(data: pd.DataFrame, a: float = 1.0, *, target_abs_sum: float | None = 
 
 
 def safe_divide(numerator: pd.DataFrame, denominator: pd.DataFrame) -> pd.DataFrame:
-    """Divide matching panels while returning ``NaN`` for invalid divisions."""
-
     numerator_panel, denominator_panel = _validate_matching_panel_data(numerator, denominator)
     denominator_panel = denominator_panel.mask(denominator_panel == 0.0)
 

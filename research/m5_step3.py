@@ -105,8 +105,6 @@ def slug(name: str) -> str:
     return name.lower().replace(" ", "_").replace("-", "_")
 
 
-# Trial files -------------------------------------------------------------------
-
 def verify_trial_files(repo_root: Path, pins: dict[str, str] = TRIAL_PINS) -> dict[str, bytes]:
     """Return each trial file's bytes after checking HEAD equality and the pinned SHA-256."""
 
@@ -118,8 +116,6 @@ def verify_trial_files(repo_root: Path, pins: dict[str, str] = TRIAL_PINS) -> di
         contents[path] = content
     return contents
 
-
-# New public sources --------------------------------------------------------------
 
 def read_french_daily_zip(path: Path, member: str, *, column: str) -> tuple[pd.Series, pd.Series, int]:
     """Parse one column of the daily block of a Ken French CSV inside a zip file.
@@ -208,19 +204,17 @@ def data_source_map(factors: list[str], accounting_list: list[str], trial: dict[
                       for name in factors})
 
 
-# Inputs ---------------------------------------------------------------------------
-
 @dataclass(frozen=True)
 class Step3Data:
     """In-memory inputs; the real run and the synthetic tests build the same object."""
 
-    returns: pd.DataFrame           # factor returns on a complete monthly index, NaN where missing
-    missing: pd.DataFrame           # the typed reason for each NaN
-    classes: pd.Series              # factor -> JKP cluster
-    data_source: pd.Series          # factor -> accounting | composite | market
+    returns: pd.DataFrame
+    missing: pd.DataFrame
+    classes: pd.Series
+    data_source: pd.Series
     publication_years: dict[str, int | None]
-    market_monthly: pd.DataFrame    # French Mkt-RF and RF, decimals, monthly
-    market_daily: pd.Series         # French daily Mkt-RF, decimals, NaN for a missing code
+    market_monthly: pd.DataFrame
+    market_daily: pd.Series
     credit: pd.DataFrame            # FRED BAA and AAA, percent per year, monthly
     first: pd.Period
     last: pd.Period
@@ -229,8 +223,6 @@ class Step3Data:
     def class_order(self) -> list[str]:
         return sorted(set(self.classes))
 
-
-# State labels ---------------------------------------------------------------------
 
 def market_trend_labels(total: pd.Series, months: pd.PeriodIndex) -> pd.Series:
     """1 (up) when prod(1 + r) - 1 over months t-13..t-2 is above 0, 0 (down) otherwise; NaN if any month is missing."""
@@ -312,8 +304,6 @@ def state_labels(data: Step3Data, months: pd.PeriodIndex) -> pd.DataFrame:
     })
 
 
-# Classes and the label span ------------------------------------------------------
-
 def class_returns(returns: pd.DataFrame, in_set: pd.DataFrame, sigma: pd.DataFrame, classes: pd.Series,
                   class_order: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
     """r_k,u: R1 (1/sigma) applied within class k over month u's set, gross.
@@ -361,8 +351,6 @@ def label_span_start(labels: pd.DataFrame, class_values: pd.DataFrame, last: pd.
             f"(first {gaps.any(axis=1).idxmax()}, states {[s for s in STATES if gaps[s].any()]})")
     return start
 
-
-# R2 --------------------------------------------------------------------------------
 
 def r2_tilt(class_values: np.ndarray, labels: np.ndarray, positions: np.ndarray) -> dict[str, np.ndarray]:
     """R2 class multipliers at span positions ``positions`` from span arrays.
@@ -458,8 +446,6 @@ def r2_weights(w1: pd.DataFrame, in_set: pd.DataFrame, class_multipliers: pd.Dat
     return tilt(w1, factor_multipliers(class_multipliers, classes, w1.columns), in_set.loc[w1.index])
 
 
-# R3 ----------------------------------------------------------------------------------
-
 def trailing_return(returns: pd.DataFrame, months: pd.PeriodIndex) -> pd.DataFrame:
     """prod(1 + r) - 1 over months t-13..t-2; NaN unless all 12 returns exist."""
 
@@ -476,8 +462,6 @@ def r3_weights(w1: pd.DataFrame, in_set: pd.DataFrame, trailing: pd.DataFrame) -
     multiplier = 1.0 + TILT * np.sign(signal)
     return tilt(w1, multiplier, in_set.loc[w1.index] & signal.notna())
 
-
-# R4 ----------------------------------------------------------------------------------
 
 def r4_trait_names(class_order: list[str]) -> list[str]:
     return ([f"theme={name}" for name in class_order] + [f"data_source={name}" for name in DATA_SOURCES]
@@ -503,10 +487,10 @@ def rank_scaled(values: pd.DataFrame, covered: pd.DataFrame) -> pd.DataFrame:
 
 @dataclass(frozen=True)
 class R4Design:
-    months: pd.PeriodIndex           # return month of each row
-    factors: np.ndarray              # factor name of each row
-    features: np.ndarray             # rows x 83
-    target: np.ndarray               # the row's month-t return
+    months: pd.PeriodIndex
+    factors: np.ndarray
+    features: np.ndarray
+    target: np.ndarray
     names: list[str]
     covered: pd.DataFrame
 
@@ -575,8 +559,6 @@ def r4_weights(w1: pd.DataFrame, forecast: pd.DataFrame) -> pd.DataFrame:
     z = 2.0 * (ranks - 1.0).div((count - 1).where(count >= R4_MIN_COVERED), axis=0) - 1.0
     return tilt(w1, 1.0 + TILT * z.fillna(0.0), block)
 
-
-# Statistics ---------------------------------------------------------------------
 
 def hac_lags(count: int) -> int:
     return int(np.floor(4.0 * (count / 100.0) ** (2.0 / 9.0)))
@@ -672,8 +654,6 @@ def eligibility(labels: pd.DataFrame, bounds: dict[str, tuple[pd.Period, pd.Peri
     return result
 
 
-# Decision predicates ----------------------------------------------------------
-
 def not_worse(margin: float | None) -> bool:
     return margin is not None and (margin >= 0 or abs(margin) < TOLERANCE)
 
@@ -759,8 +739,6 @@ def cell_survives(qvalue: float | None, random_p: float | None, eligible: bool, 
     return all(b is not None and b != 0 and np.sign(b) == np.sign(b_full) for b in others)
 
 
-# Portfolios ---------------------------------------------------------------------
-
 def rule_books(weights: pd.DataFrame, returns: pd.DataFrame, costs: list[int],
                bounds: dict[str, tuple[pd.Period, pd.Period]]) -> tuple[dict[str, Any], dict[int, pd.DataFrame]]:
     grid, books = {}, {}
@@ -781,8 +759,6 @@ def mean_by_period(frame: pd.DataFrame, bounds: dict[str, tuple[pd.Period, pd.Pe
     return {period: {column: float(frame.loc[start:end, column].mean()) for column in frame.columns}
             for period, (start, end) in bounds.items()}
 
-
-# Evaluation ----------------------------------------------------------------------
 
 def build_rules(data: Step3Data, trial: dict[str, Any]) -> dict[str, Any]:
     """Every decision-time quantity: set, sigma, labels, class returns, span, and R1 to R4 weights.
@@ -964,7 +940,6 @@ def evaluate(data: Step3Data, trial: dict[str, Any], costs: list[int], draws: in
 
     rule_tests = {f"S3.{rule}": rule_test(books[rule][costs[0]]["net"] - r1_net) for rule in TILTED_RULES}
 
-    # State-effect tests on the observed labels.
     y_all = built["class_values"].loc[months]
     d_all = labels.loc[months]
     post = post_publication_r2(built, step2, data, trial, costs)
@@ -996,7 +971,6 @@ def evaluate(data: Step3Data, trial: dict[str, Any], costs: list[int], draws: in
                 "pre_seen": (name, state) in PRE_SEEN,
             }
 
-    # Random-date null: one offset set shared by S3.R2 and the 39 state-effect tests.
     r2 = built["r2"]
     n_span = r2["span_labels"].shape[0]
     offsets = null_offsets(n_span, draws)
@@ -1074,8 +1048,6 @@ def evaluate(data: Step3Data, trial: dict[str, Any], costs: list[int], draws: in
         "_built": built, "_books": books, "_step2": step2, "_post": post, "_null_context": context,
     }
 
-
-# Data loading ------------------------------------------------------------------
 
 def load_step3_sources(trial: dict[str, Any], cache_dir: Path) -> dict[str, Any]:
     sources = {source["id"]: source for source in trial["data_sources"]}
@@ -1168,8 +1140,6 @@ def run(repo_root: Path, git: dict[str, Any] | None = None) -> dict[str, Any]:
         **result,
     }
 
-
-# Report -------------------------------------------------------------------------
 
 _pct, _num, _bp, _pvalue = base._pct, base._num, base._bp, base._pvalue
 PERIOD_LABEL = {**base.PERIOD_LABEL, "lookback_in_span": "span lookback"}

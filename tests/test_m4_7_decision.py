@@ -1,5 +1,3 @@
-"""M4.7 stage a-0 family-partitioned BY and decision-gate oracles (T-REG-3, T-REG-7)."""
-
 from copy import deepcopy
 import json
 
@@ -164,7 +162,6 @@ def test_t_reg_7_realized_power_decides_regardless_of_projection():
 
 
 def test_sign_stability_needs_sixteen_months_per_half():
-    """Option A calibration (O-7): each half needs ``MIN_HALF_MONTHS = 16``."""
     assert sign_stability(pd.Series(np.full(31, 0.01))) is None
     assert sign_stability(pd.Series(np.full(32, 0.01))) is True
     assert sign_stability(pd.Series(np.r_[np.full(16, 0.01), np.full(16, -0.01)])) is False

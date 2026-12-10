@@ -1,9 +1,3 @@
-"""Read-only ordinary synthetic dividend evidence under the accepted Step 3 contract.
-
-The callable/evidence fields are documented in docs/dividend_comparison_api.md.
-Exact classification operates on admitted binary64 values in the rational field.
-"""
-
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
@@ -44,8 +38,6 @@ REASONS = (
 
 @dataclass(frozen=True)
 class DividendWindow:
-    """One explicit security/listing/window scope and its independent evidence."""
-
     item_id: str
     security_id: str
     listing_id: str
@@ -107,7 +99,6 @@ def _rational(value):
 
 
 def json_evidence(value):
-    """Retain exact scalars and typed invalid/nonfinite observations in JSON."""
     if isinstance(value, dict):
         if any(not isinstance(key, str) for key in value):
             return {
@@ -186,7 +177,6 @@ def _validate_request(request):
 
 
 def _overlapping_identity_conflicts(windows):
-    """Return item IDs whose overlapping scopes assign contradictory identities."""
     affected = set()
     ordered = tuple(windows)
     for index, left in enumerate(ordered):
@@ -232,7 +222,6 @@ def _availability(record, cutoff, reasons, *, event=False):
 
 
 def _classify(reference, supplied, diagnostic):
-    """Exact classification; explicit missing-classification diagnostics for D32/D47."""
     if reference is None or supplied is None:
         reason = "arithmetic_nonfinite" if any(
             not math.isfinite(value) for value in diagnostic.values()
@@ -249,7 +238,6 @@ def _classify(reference, supplied, diagnostic):
 
 
 def _compare_window(window: DividendWindow, prices: pd.DataFrame, conflicting_items=frozenset()) -> dict:
-    """Diagnose one structurally validated requested window without mutating inputs."""
     evidence = window.evidence
     record = {
         "record_type": "dividend_comparison_item", "item_id": window.item_id,
@@ -520,7 +508,6 @@ def retain_comparisons(request, prices, append_item: Callable[[dict], object]) -
 
 
 def require_distinct_outputs(report_path, attempt_log_path):
-    """Keep the append-only log and replaceable report on separate file identities."""
     report, log = Path(report_path), Path(attempt_log_path)
     if report.resolve() == log.resolve() or (
         report.exists() and log.exists() and report.samefile(log)
@@ -529,7 +516,6 @@ def require_distinct_outputs(report_path, attempt_log_path):
 
 
 def write_diagnostic_report(report_path, writer, items, attempt_id):
-    """Prepare beside the destination; preserve prior bytes until replace succeeds."""
     report_path = Path(report_path)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=report_path.parent, prefix=".dividend-", suffix=".md", delete=False) as handle:

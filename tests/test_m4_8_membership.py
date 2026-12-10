@@ -1,5 +1,3 @@
-"""M4.8 Stage A: curated membership rules M-1..M-8 and ``curated_coverage_start_v2`` (plan 2.3, 2.4; T-MEM, T-COV)."""
-
 from __future__ import annotations
 
 from datetime import date
@@ -45,9 +43,6 @@ def supplement(*rows):
 
 def statuses(records):
     return [r["status"] for r in records]
-
-
-# ---------------------------------------------------------------- T-MEM
 
 
 def test_t_mem_1_a_valid_fill_supplies_only_the_start_date():
@@ -258,11 +253,7 @@ def _clean_readiness():
             "total_ic_months": 130, "vp2_revisit_required": False, "seal_carry_passed": True, "discrepancy_fraction": 0.0}
 
 
-# ---------------------------------------------------------------- T-COV
-
-
 def series(overrides=None, default=500, start=date(2010, 1, 31)):
-    """Month-end counts from ``start`` through 2021-11-30 with ``as_of`` on the business-day calendar."""
     months = mm._month_ends(start, date(2021, 12, 31))
     return [{"month_end": m, "as_of": mm.as_of(CAL, m), "n_cur": (overrides or {}).get(m, default)} for m in months]
 

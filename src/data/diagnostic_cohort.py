@@ -1,11 +1,3 @@
-"""Static 50-stock diagnostic cohort fixture loader.
-
-A static survivor cohort may be used for diagnostics but not presented as
-point-in-time universe evidence. This module loads a committed synthetic
-manifest, stamps ``DIAGNOSTIC_ONLY``, and generates deterministic local prices.
-It does not fetch data, call vendor APIs, or claim a point-in-time universe.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -25,13 +17,6 @@ REQUIRED_CALENDAR = "pandas_bdate_range"
 
 
 def load_diagnostic_cohort_manifest(path: str | Path) -> dict[str, Any]:
-    """Load and validate a static diagnostic-cohort manifest.
-
-    The manifest must declare ``DIAGNOSTIC_ONLY``, survivorship bias, and that
-    it is not point-in-time universe evidence. It must list exactly 50 unique
-    identifiers.
-    """
-
     manifest_path = Path(path)
     if not manifest_path.is_file():
         raise FileNotFoundError(f"diagnostic cohort manifest not found: {manifest_path}")
@@ -44,12 +29,6 @@ def load_diagnostic_cohort_manifest(path: str | Path) -> dict[str, Any]:
 
 
 def generate_diagnostic_cohort_prices(manifest: Mapping[str, Any]) -> pd.DataFrame:
-    """Generate deterministic synthetic prices for a validated diagnostic cohort.
-
-    Prices are local synthetic draws from the manifest seed. They are not real
-    market data and are not a point-in-time membership record.
-    """
-
     validated = _validate_diagnostic_cohort_manifest(manifest)
     generation = validated["generation"]
     identifiers = list(validated["identifiers"])
@@ -67,8 +46,6 @@ def generate_diagnostic_cohort_prices(manifest: Mapping[str, Any]) -> pd.DataFra
 
 
 def load_diagnostic_cohort(path: str | Path) -> tuple[dict[str, Any], pd.DataFrame]:
-    """Load a validated diagnostic-cohort manifest and its synthetic price panel."""
-
     manifest = load_diagnostic_cohort_manifest(path)
     return manifest, generate_diagnostic_cohort_prices(manifest)
 
@@ -115,8 +92,6 @@ def generate_diagnostic_cohort_ohlcv(manifest: Mapping[str, Any]) -> dict[str, p
 
 
 def load_diagnostic_cohort_ohlcv(path: str | Path) -> tuple[dict[str, Any], dict[str, pd.DataFrame]]:
-    """Load a validated diagnostic-cohort manifest and companion synthetic OHLCV."""
-
     manifest = load_diagnostic_cohort_manifest(path)
     return manifest, generate_diagnostic_cohort_ohlcv(manifest)
 

@@ -1,5 +1,3 @@
-"""Generated capacity scenarios with causal liquidity and retained attempt evidence."""
-
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -27,12 +25,10 @@ COMMAND = "PYTHONPATH=src:. python -m research.market_impact_capacity_demo"
 AUM_TIERS = (1e6, 1e7, 5e7, 1e8, 5e8, 1e9)
 MODES = ("fixed_control", "raise", "throttle", "penalize")
 ENGINES = ("long_only", "long_short")
-# Annualized Sharpe needs at least one trading month of measured daily returns.
 MIN_SHARPE_OBSERVATIONS = 21
 
 
 def synthetic_inputs(scope: str):
-    """Generate a predeclared roster and score panel independently of realized returns."""
     if scope not in ("hand_panel", "synthetic_cohort"):
         raise ValueError("unknown generated scope")
     small = scope == "hand_panel"
@@ -41,7 +37,6 @@ def synthetic_inputs(scope: str):
     columns = pd.Index([f"SEC_{i:03d}" for i in range(assets)], name="permanent_id")
     day = np.arange(rows)[:, None]
     identity = np.arange(assets)[None, :]
-    # Scores alternate on a known calendar; price paths are explicit scenarios.
     scores = np.broadcast_to(identity + 1.0, (rows, assets)).copy()
     scores[(np.arange(rows) // 20) % 2 == 1] *= -1
     if small:
@@ -65,7 +60,6 @@ def _finite_or_none(value):
 
 
 def capacity_brackets(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Retain adjacent tested sign crossings and unavailable intervals per scenario."""
     result = []
     groups = sorted({(c["scope"], c["engine"], c["mode"]) for c in cases})
     for scope, engine, mode in groups:
@@ -119,7 +113,6 @@ def evaluate_capacity(
     engines=ENGINES,
     attempt_path: Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Evaluate supplied compatible panels; callers own data authorization and provenance."""
     tiers = tuple(aum_tiers)
     if (
         not tiers

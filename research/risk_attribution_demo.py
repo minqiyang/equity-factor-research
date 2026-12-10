@@ -1,5 +1,3 @@
-"""Reproduce a synthetic five-style attribution with every attempt retained."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -19,7 +17,6 @@ COMMAND = "PYTHONPATH=src:. python -m research.risk_attribution_demo"
 
 
 def synthetic_inputs() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Generate independent, declared-available synthetic prices and descriptors."""
     rng = np.random.default_rng(4606)
     dates = pd.bdate_range("2024-01-01", periods=100, name="observed_close")
     assets = pd.Index([f"SYNTH_{i:02d}" for i in range(24)], name="permanent_id")

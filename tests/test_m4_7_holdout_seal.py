@@ -1,8 +1,3 @@
-"""Holdout seal derivation from raw membership counts (M4.7 plan 1.4, T-SEAL-1).
-
-Synthetic membership fixtures only; no vendor file or network access.
-"""
-
 from __future__ import annotations
 
 import json
@@ -36,19 +31,10 @@ def entry(code: str | None, start: str | None, end: str | None = None) -> dict:
 
 
 def gap(codes: range, leave: str, rejoin: str) -> list[dict]:
-    """Each code leaves before a month-end and rejoins after it (two raw entries)."""
-
     return [row for i in codes for row in (entry(f"C{i:03d}", "1989-01-10", leave), entry(f"C{i:03d}", rejoin))]
 
 
 def membership(*, adjacent: bool = False, deep: bool = False, shift_years: int = 0) -> pd.DataFrame:
-    """300 members from 1989, 500 from 1990-01, and isolated 465-member month-ends.
-
-    Codes C000..C034 leave around 1995-03-31 and C035..C069 around 1997-07-31;
-    ``adjacent`` adds three consecutive 465-member month-ends (1992-05..07);
-    ``deep`` adds one 440-member month-end at 1996-01-31.
-    """
-
     gapped = set(range(70))
     rows = gap(range(0, 35), "1995-03-15", "1995-04-10") + gap(range(35, 70), "1997-07-15", "1997-08-05")
     if adjacent:
@@ -219,7 +205,6 @@ def test_t_seal_1_refusals(tmp_path: Path) -> None:
 
 
 def test_option_a_seal_rule_seals_one_year_without_the_prior_exposure_cap(tmp_path: Path) -> None:
-    """Owner decision O-3: the v1 rule refuses a 2019 coverage start; Option A seals one year."""
     late = membership(shift_years=29)
     with pytest.raises(SnapshotRefusal) as refused:
         derive_holdout_window(late, RETRIEVED)
@@ -254,9 +239,6 @@ def test_a_seal_with_an_unknown_rule_version_is_refused(tmp_path: Path) -> None:
     with pytest.raises(SnapshotRefusal) as refused:
         read_holdout_end(tmp_path)
     assert refused.value.code == "holdout_seal_missing"
-
-
-# ---------------------------------------------------------------- stage a-2: seal script, read recorder, perturbation, hashes
 
 
 import copy  # noqa: E402
@@ -373,7 +355,6 @@ def test_t_seal_3_read_recorder_across_every_downstream_stage(tmp_path, monkeypa
 
 
 def discovery_projection(base: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
-    """Split every artifact of a run into discovery-scope content and holdout-scoped extras (plan 5.4, S6)."""
     files, holdout = {}, {}
     for path in sorted(p for p in base.rglob("*") if p.is_file()):
         relative = path.relative_to(base).as_posix()

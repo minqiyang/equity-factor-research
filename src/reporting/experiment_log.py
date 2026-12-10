@@ -1,10 +1,3 @@
-"""Deterministic experiment-log helpers for research demos.
-
-The helpers in this module serialize already-computed metadata. They do not
-fetch data, calculate features, run backtests, place orders, or make
-profitability claims.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -43,13 +36,6 @@ def resolve_experiment_log_path(
     default_report_path: Path,
     default_log_path: Path,
 ) -> Path:
-    """Resolve the JSON sidecar path for a synthetic demo report.
-
-    The default committed Markdown reports write logs under
-    ``reports/experiment_logs``. Custom report paths receive an adjacent JSON
-    sidecar so tests and ad hoc runs stay self-contained.
-    """
-
     report_path = Path(report_path)
     if report_path.resolve() == Path(default_report_path).resolve():
         return default_log_path
@@ -72,8 +58,6 @@ def write_experiment_log(
     required_caveats: Sequence[str] | None = None,
     next_action: str,
 ) -> dict[str, Any]:
-    """Write a deterministic JSON experiment log and return its payload."""
-
     _validate_required_text(experiment_id, field_name="experiment_id")
     _validate_required_text(title, field_name="title")
     _validate_required_text(experiment_type, field_name="experiment_type")

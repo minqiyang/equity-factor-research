@@ -79,7 +79,7 @@ IDENTITY_REASON = {ident.UNMAPPED: "identity_unmapped", ident.AMBIGUOUS: "identi
                    ident.MULTI_CLASS: "identity_multi_class"}
 STATUSES = (sig.RANKED, *sig.REASON_ORDER)
 EXIT_CLASSES = (*s4.EXIT_CLASSES, s4.UNKNOWN)
-TIMING_CONTRACT = "after_close_signal_next_observed_close_v1"   # the engine's contract (src/backtest/portfolio.py)
+TIMING_CONTRACT = "after_close_signal_next_observed_close_v1"
 VP2_STEP4B = ("Premise VP-2 (the vendor's adjusted close applies each declared distribution) holds for step 4b under "
               "owner decision O-9, as extended on 2026-09-30; " + s4.VP2.split("; ", 1)[1])
 SCOPE_ORDER = (*s4.SEGMENTS, "pooled")
@@ -96,8 +96,6 @@ def refuse(reason: str, detail: str = "") -> runner.RunnerStop:
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
-
-# SEC inputs --------------------------------------------------------------------------------
 
 @dataclass
 class SecInputs:
@@ -196,15 +194,13 @@ def check_identity_pool(segments: Mapping[str, s4.SegmentInputs], sec: SecInputs
             raise refuse("sec_identity_pool_mismatch", f"{sid}: {len(missing)} assets")
 
 
-# SEC signals and member-day statuses --------------------------------------------------------
-
 @dataclass
 class SecPanels:
     """One segment's SEC signal panels (values at signal rows r - 1 only) and its rebalance statuses."""
 
     signals: dict[str, pd.DataFrame]
-    statuses: dict[str, dict[int, np.ndarray]]     # signal -> reset row r -> status per column (None: not in set)
-    preferred_zero: dict[int, np.ndarray]          # reset row r -> BM_AF ranked with preferred 0 by absence
+    statuses: dict[str, dict[int, np.ndarray]]
+    preferred_zero: dict[int, np.ndarray]
 
 
 def sec_panels(seg: s4.SegmentInputs, sec: SecInputs) -> SecPanels:
@@ -374,8 +370,6 @@ def identity_exposure(pool: pd.DataFrame, identity: pd.DataFrame, calendar: pd.D
         pooled.update(counter)
     return {**{segment: table(per[segment]) for segment in sorted(per)}, "pooled": table(pooled)}
 
-
-# Books, class layer, and the decision ----------------------------------------------------------
 
 def mapped_segment(seg: s4.SegmentInputs, unique_ids: set[str]) -> s4.SegmentInputs:
     """The price sleeves on the mapped universe: the evaluation mask restricted to uniquely mapped IDs."""
@@ -625,8 +619,6 @@ def evaluate(segments: Mapping[str, s4.SegmentInputs], public: s4.PublicInputs, 
             "value_conflicts": sum(cf.value_conflicts for cf in sec.facts.values() if cf is not None),
             "panels": panels, "step4": result4}
 
-
-# Output ---------------------------------------------------------------------------------------
 
 def summarize(result: dict[str, Any]) -> dict[str, Any]:
     """The JSON-ready aggregate view: no series, no identifier, no path."""
@@ -889,8 +881,6 @@ def _exposure_tables(exposure: Mapping[str, Any]) -> list[str]:
             lines.append(f"| {scope} | {reason} | {c['days']} | {_f(c['share'], 3, True)} |")
     return lines + [""]
 
-
-# Run --------------------------------------------------------------------------------------------
 
 def run(repo_root: Path, snapshot_dir: Path, git: dict[str, Any]) -> dict[str, Any]:
     step3.verify_trial_files(repo_root, TRIAL_PINS)

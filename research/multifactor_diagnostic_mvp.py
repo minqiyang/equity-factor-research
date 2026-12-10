@@ -1,16 +1,3 @@
-"""End-to-end WorldQuant alpha and multi-factor diagnostic pipeline.
-
-This module wires the 52 implemented classical price-volume alphas plus
-equal-weighted, causal expanding-IC-weighted, and causal walk-forward ICIR-weighted
-and correlation-discounted composites through the committed 50-stock static
-diagnostic cohort, a small IC/ICIR/Newey-West/DSR summary, and the existing
-equal-weight monthly long-only backtester with 5 bps slippage.
-
-It is DIAGNOSTIC_ONLY. The static cohort is not point-in-time universe
-evidence. Outputs are not profitability, strategy validation, or a 14-trial
-campaign run.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -307,8 +294,6 @@ WEIGHTING_COMPARISON_SCHEMES = (
 
 @dataclass(frozen=True)
 class MultifactorDiagnosticConfig:
-    """Frozen diagnostic settings for the implemented-alpha pipeline."""
-
     manifest_path: Path = DEFAULT_MANIFEST_PATH
     rebalance_frequency: str = "ME"
     top_n: int = 5
@@ -332,8 +317,6 @@ def calculate_diagnostic_alpha(
     factor_id: str,
     panels: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
-    """Compute one implemented price-volume alpha on companion OHLCV panels."""
-
     if factor_id == ALPHA_001:
         return alpha_001(panels["close"], panels["returns"])
     if factor_id == ALPHA_002:
@@ -478,7 +461,6 @@ def build_default_sector_mapping(
     assets: Sequence[str],
     n_sectors: int = 5,
 ) -> dict[str, str]:
-    """Assign assets into deterministic balanced sector cohorts."""
     sorted_assets = sorted(assets)
     block_size = max(1, len(sorted_assets) // n_sectors)
     return {
@@ -493,7 +475,6 @@ def compute_rolling_market_beta(
     window: int = 60,
     min_periods: int = 20,
 ) -> pd.DataFrame:
-    """Compute rolling market beta for each asset against equal-weighted market return."""
     market_returns = returns.mean(axis=1)
     market_var = market_returns.rolling(window, min_periods=min_periods).var()
     market_cov = returns.rolling(window, min_periods=min_periods).cov(market_returns)
@@ -504,7 +485,6 @@ def _run_recorded_trial(
     *, factor_id: str, direction: str, inventory: list[dict[str, Any]],
     inventory_path: Path | None, trial_context: dict[str, Any], **kwargs: Any,
 ) -> Any:
-    """Retain each attempted book and deduplicate semantic trials for inference."""
     parameters = {key: value for key, value in kwargs.items()
                   if isinstance(value, (str, int, float, bool)) or value is None}
     specification = {
@@ -570,8 +550,6 @@ def run_multifactor_diagnostic_mvp(
     experiment_log_path: Path | None = None,
     write_outputs: bool = True,
 ) -> dict[str, Any]:
-    """Run the 50-stock implemented-alpha diagnostic and optionally write reports."""
-
     experiment_log_path = (
         resolve_experiment_log_path(
             report_path,
@@ -799,8 +777,6 @@ def evaluate_portfolio_weighting_comparisons(
     inventory_path: Path | None = None,
     trial_context: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Evaluate key composite factors across weighting and turnover penalty schemes."""
-
     inventory = [] if inventory is None else inventory
     trial_context = {} if trial_context is None else trial_context
     records: list[dict[str, Any]] = []
@@ -935,8 +911,6 @@ def _evaluate_factor(
 
 
 def write_multifactor_experiment_log(*, result: dict[str, Any]) -> dict[str, object]:
-    """Write a deterministic JSON log for the implemented-alpha diagnostic."""
-
     config: MultifactorDiagnosticConfig = result["config"]
     first_backtest: BacktestResult = result["factors"][ALPHA_IDS[0]]["backtest"]
     factor_metrics = {
@@ -1101,8 +1075,6 @@ def write_multifactor_experiment_log(*, result: dict[str, Any]) -> dict[str, obj
 
 
 def write_report(*, result: dict[str, Any]) -> None:
-    """Write human-readable markdown for the implemented-alpha diagnostic."""
-
     config: MultifactorDiagnosticConfig = result["config"]
     manifest = result["manifest"]
     report_path = Path(result["report_path"])
@@ -1403,8 +1375,6 @@ def main(
     report_path: Path = DEFAULT_REPORT_PATH,
     experiment_log_path: Path | None = None,
 ) -> None:
-    """Run the implemented-alpha diagnostic with default settings."""
-
     run_multifactor_diagnostic_mvp(
         report_path=report_path,
         experiment_log_path=experiment_log_path,

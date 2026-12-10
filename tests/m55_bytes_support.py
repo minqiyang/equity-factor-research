@@ -1,10 +1,3 @@
-"""Byte comparison against the code at main 8590b2e, before card m55-confirm (trial family v1 amendment 3).
-
-The runner, the engine, and the driver must give the same bytes as before when the half-spread override is not
-used. ``module_at`` builds a module from the file bytes at a commit (CI checks out the full history), and
-``assert_same_bytes`` compares two outputs field by field.
-"""
-
 from __future__ import annotations
 
 import dataclasses
@@ -19,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 
-BASE_COMMIT = "8590b2e9ca11513cf9f5aa2c552e1d6a9f6d3925"   # main before the per-asset rates
+BASE_COMMIT = "8590b2e9ca11513cf9f5aa2c552e1d6a9f6d3925"
 
 
 def module_at(commit: str, path: str, name: str, tmp_path) -> types.ModuleType:
@@ -36,7 +29,6 @@ def module_at(commit: str, path: str, name: str, tmp_path) -> types.ModuleType:
 
 
 def assert_same_bytes(a: object, b: object, where: str = "result") -> None:
-    """Equal structure and equal bytes of every float; NaN cells must hold the same bits."""
     if dataclasses.is_dataclass(a) and not isinstance(a, type):
         names = [f.name for f in dataclasses.fields(a)]
         assert names == [f.name for f in dataclasses.fields(b)], where

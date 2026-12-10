@@ -1,8 +1,3 @@
-"""Milestone 5 step 2 baseline: loaders, weights, costs, metrics, and decision.
-
-Synthetic fixtures only; no network access and no provider file.
-"""
-
 from __future__ import annotations
 
 import json
@@ -40,8 +35,6 @@ def months(start: str, end: str) -> pd.PeriodIndex:
 
 
 def random_panel(seed: int = 7, start: str = "1990-01", end: str = "1996-12") -> pd.DataFrame:
-    """Four factors; C has 8 gaps and D starts late, all before the first evaluated month 1993-01."""
-
     rng = np.random.default_rng(seed)
     index = months(start, end)
     frame = pd.DataFrame(rng.normal(0.004, [0.01, 0.02, 0.03, 0.015], size=(len(index), 4)),
@@ -68,8 +61,6 @@ def trial_like(first: str = "1993-01", first_half_end: str = "1994-12") -> dict:
                                              "second": [second, "last_evaluated_month"]}},
             "traits": {"years_since_publication": {"missing_publication_year": ["D"]}}}
 
-
-# Timing ----------------------------------------------------------------------
 
 @pytest.mark.parametrize("rule", ["R0", "R1"])
 def test_returns_from_the_execution_month_on_leave_month_t_set_sigma_and_weights_unchanged(rule: str) -> None:
@@ -129,8 +120,6 @@ def test_a_missing_holding_month_return_refuses_instead_of_reallocating() -> Non
         m5.portfolio(m5.rule_weights("R1", after.in_set, after.sigma), gapped, 20)
 
 
-# Weights and membership --------------------------------------------------------
-
 def test_inverse_volatility_weights_on_known_example() -> None:
     index = months("1990-01", "1993-01")
     sign = np.where(np.arange(len(index)) % 2 == 0, 1.0, -1.0)
@@ -145,22 +134,20 @@ def test_inverse_volatility_weights_on_known_example() -> None:
 
 
 def test_minimum_observations_and_typed_missing_are_counted_never_filled() -> None:
-    # The window for 1993-01 is 1989-12 to 1992-11 and for 1993-02 it is 1990-01 to 1992-12.
     index = months("1989-12", "1993-02")
     rng = np.random.default_rng(3)
     returns = pd.DataFrame(rng.normal(0, 0.01, size=(len(index), 4)), index=index,
                            columns=["full", "has24", "has23", "bad"])
-    returns.loc["1989-12":"1990-11", "has24"] = np.nan   # 24 of 36 window months remain for 1993-01
-    returns.loc["1989-12":"1990-12", "has23"] = np.nan   # 23 remain for 1993-01, 24 for 1993-02
+    returns.loc["1989-12":"1990-11", "has24"] = np.nan
+    returns.loc["1989-12":"1990-12", "has23"] = np.nan
     returns.loc["1990-06", "bad"] = np.nan
     missing = absent_where_missing(returns)
-    missing.loc["1990-06", "bad"] = MISSING_CODE          # 35 values remain, but the window holds bad data
+    missing.loc["1990-06", "bad"] = MISSING_CODE
     snapshot = returns.copy()
     member = m5.membership(returns, missing, months("1993-01", "1993-02"))
     assert member.in_set.loc["1993-01"].to_dict() == {"full": True, "has24": True, "has23": False, "bad": False}
     assert math.isnan(member.sigma.loc["1993-01", "has23"]) and math.isnan(member.sigma.loc["1993-01", "bad"])
     assert member.in_set.loc["1993-02", "has23"] and not member.in_set.loc["1993-02", "bad"]
-    # The same gap typed absent is short history only, so the factor stays in the set.
     assert m5.membership(returns, absent_where_missing(returns), months("1993-01", "1993-01")).in_set.loc[
         "1993-01", "bad"]
     bounds = {"full": (pd.Period("1993-01", freq="M"), pd.Period("1993-02", freq="M"))}
@@ -191,8 +178,6 @@ def test_empty_set_and_degenerate_sigma_refuse() -> None:
     assert m5.rule_weights("R0", in_set, sigma).loc["1993-02"].tolist() == [0.5, 0.5]
 
 
-# Costs ------------------------------------------------------------------------
-
 def test_switch_cost_arithmetic_with_entering_and_leaving_factors() -> None:
     index = months("2000-01", "2000-03")
     in_set = pd.DataFrame({"A": [True, True, True], "B": [True, True, False], "C": [False, True, True]},
@@ -216,8 +201,6 @@ def test_missing_return_for_a_held_factor_refuses() -> None:
     with pytest.raises(PublicDataRefusal, match="missing return in their holding month"):
         m5.portfolio(weights, pd.DataFrame({"A": [np.nan]}, index=index), 20)
 
-
-# Metrics --------------------------------------------------------------------
 
 def test_max_drawdown_worst_12_month_and_moments_on_known_path() -> None:
     values = [0.10, -0.20, 0.05] + [0.0] * 21
@@ -267,8 +250,6 @@ def test_volatility_forecast_accuracy_counts_pairs_and_exclusions() -> None:
     assert realized.loc["1993-01", "A"] == pytest.approx(returns.loc["1993-01":"1993-12", "A"].std(ddof=1))
 
 
-# Tests and decision -------------------------------------------------------------
-
 def grid_with(sharpe: dict, drawdown: dict) -> dict:
     grid = {}
     for rule in ("R0", "R1"):
@@ -317,7 +298,7 @@ def test_s2_tests_use_hac_pvalues_and_by_adjustment_over_three() -> None:
 def test_years_since_publication_uses_the_signal_month_and_hides_later_publication_years() -> None:
     evaluated = months("1993-01", "1996-12")
     trait = m5.years_since_publication(evaluated, {"A": 1990, "B": 1993, "C": None})
-    assert trait.loc["1993-01", "A"] == 2 and trait.loc["1993-03", "A"] == 3   # signal months 1992-11, 1993-01
+    assert trait.loc["1993-01", "A"] == 2 and trait.loc["1993-03", "A"] == 3
     assert trait.loc[:"1994-02", "B"].isna().all() and trait.loc["1994-03", "B"] == 1
     assert trait["C"].isna().all()
     # A2-M1: moving a publication year between two years at or after year(t-2) leaves month t and every
@@ -341,13 +322,11 @@ def test_post_publication_split_starts_at_first_non_empty_month_and_refuses_late
     assert result["counts"]["full"]["excluded_missing_publication_year"] == int(member.in_set["D"].sum())
     late = {"A": 1993, "B": 1994, "C": 1995, "D": None}
     started = m5.post_publication(universe, late, trial_like(), [20, 50])
-    # A is published before the signal year from signal month 1994-01, that is from month 1994-03.
     assert started["status"] == "completed" and started["start_month"] == "1994-03"
     assert started["empty_subset_months"] == {"count": 14, "first": "1993-01", "last": "1994-02"}
     assert started["rules"]["R0"]["20bp"]["first_half"]["months"] == 10
     assert started["rules"]["R1"]["50bp"]["full"]["months"] == 34
     assert started["rules"]["R0"]["20bp"]["second_half"]["months"] == 24
-    # Entry turnover is charged in the start month, not in the leading empty months.
     assert started["rules"]["R0"]["20bp"]["first_half"]["average_monthly_turnover"] >= 1 / 10
     held_gap = returns.copy()
     held_gap.loc["1995-03", "A"] = np.nan
@@ -402,8 +381,6 @@ def test_run_universe_and_report_on_a_synthetic_panel() -> None:
     assert text.isascii()
 
 
-# Trial file ---------------------------------------------------------------------
-
 def test_trial_file_must_equal_its_committed_head_version(tmp_path: Path) -> None:
     def git(*args: str) -> None:
         subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.com",
@@ -429,8 +406,6 @@ def test_committed_trial_file_matches_the_pinned_sha256() -> None:
     for path, pinned in m5.AMENDMENTS.items():
         assert m5.verify_trial_file(m5.REPO_ROOT, path)[1] == pinned
 
-
-# Parsers --------------------------------------------------------------------
 
 def write_zip(path: Path, member: str, text: str) -> Path:
     with zipfile.ZipFile(path, "w") as archive:
@@ -555,8 +530,6 @@ def test_publication_years_from_a_minimal_xlsx(tmp_path: Path) -> None:
     assert publication_year("Novy-Marx (2013) and Fama (2015)") == 2013
     assert publication_year(None) is None
 
-
-# Download cache and manifest ----------------------------------------------------
 
 def test_fetch_downloads_once_and_refuses_a_tampered_cache(tmp_path: Path) -> None:
     source = tmp_path / "source.csv"

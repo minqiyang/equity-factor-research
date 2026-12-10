@@ -1,12 +1,3 @@
-"""Synthetic tests for the public M5.5 confirm and check report (cards m55-conrep and m55-report4).
-
-The stage files are made here with ``m55_driver.write_stage``; no test reads real data. One small run stands in for
-run 4 (all seven stages and a run log). Its first four stages come from the screen report tests, and its confirm and
-check stages have the shape that ``m55_driver.confirm_stage`` and ``check_stage`` write, with per-position rows, so
-the tests can check that the report keeps only their aggregates. ``test_m55_confirm`` runs the report on the
-long-world chain of the driver itself.
-"""
-
 from __future__ import annotations
 
 import json
@@ -29,7 +20,7 @@ from test_m55_screen_report import keys, per, results
 RUNS, CASES, EXITS = d.RUNS, d.CASES, w.EXIT_CLASSES
 MAIN_BEFORE = "b1b0517294247e92de6734916fa84937c1351622"     # main before card m55-conrep: the screen report bytes
 RUN_4_COMMIT = "e5ac840e6e04406683dc93879898d272c76aaa32"    # main after amendment 4 (PR #304): the run 4 code
-RUN_3_TRIAL = "f91226961f47ebcef32aa8a3fc26f0b7fe70b71a4d791f38cf31955daf48e4c8"    # the trial with amendments 1 to 3
+RUN_3_TRIAL = "f91226961f47ebcef32aa8a3fc26f0b7fe70b71a4d791f38cf31955daf48e4c8"
 RUN_3_CODE = "59b0ba9d2d6574ed6ddf25372fb41093db6f420750cee42acc97365ec93707ca"     # code_digest at b1b0517
 # The run 3 attempts line, word for word from the coordinator's record (card m55-report4).
 RUN_3_LINE = {"run": 3, "status": "refused", "code_commit": MAIN_BEFORE,
@@ -53,7 +44,6 @@ def tracked() -> tuple[dict, dict]:
 
 
 def context(**change) -> dict:
-    """The run 4 context the report accepts: merged trial, tracked data, trial code pins, code of main e5ac840."""
     data_sha = rep3.data_digest(trial(), *tracked())
     pins = d.context(trial(), d.TRIAL_SHA256, data_sha)["code_pins_sha256"]
     return {"trial_sha256": d.TRIAL_SHA256, "data_files_sha256": data_sha, "code_pins_sha256": pins,
@@ -61,7 +51,6 @@ def context(**change) -> dict:
 
 
 def r4(held: dict[str, int], run: str) -> dict:
-    """An R4 record of the driver (``r4_counts``) with ``held`` events by cause, 0.01 weight each."""
     def settle(n: int) -> dict:
         return ({"settled_at_last_close": n} if run == "last_close" else
                 {"ciz_return_in_path": n, "supplied_terminal_return": 0, "missing_engine_default": 0})
@@ -78,9 +67,6 @@ def position(k: int, exit_class: str = "failure") -> dict:
 
 
 def gap_events(held: int, other: int) -> dict:
-    """An ``exit_gap_report`` record: ``held`` amendment 4 events that CW-PIT holds (unknown exits, CW weight 0.01
-    each) and ``other`` events that no book holds (failure exits). The later counts follow from the two, so loader
-    runs with other inputs differ in each column."""
     return {"events": held + other, "events_by_exit_class": {**per(0), "failure": other, "unknown": held},
             "held": held, "held_by_exit_class": {**per(0), "unknown": held}, "held_cw_weight_sum": 0.01 * held,
             "priced_again": other, "held_priced_again": min(held, 1), "eligible_again": min(other, 1),
@@ -88,7 +74,6 @@ def gap_events(held: int, other: int) -> dict:
 
 
 def year_spread(max_half_spread: float | None = 37.5) -> dict:
-    """One book-year of ``half_spread_report``: one quote_crossed cell, two no_quote_row cells."""
     invalid = {r: per(0) for r in QUOTE_REASONS}
     invalid["quote_crossed"] = {**per(0), "failure": 1}
     invalid["no_quote_row"] = {**per(0), "current": 2}
@@ -100,7 +85,6 @@ def year_spread(max_half_spread: float | None = 37.5) -> dict:
 
 
 def segment(name: str, period: str, first: str, last: str, held: dict, positions: dict, gap: dict) -> dict:
-    """One ``run_segment`` result: every signal set, both loader runs, both cost cases, each report owed."""
     stats = {"realized_te_daily": 0.02, "worst_relative_drawdown": -0.03, "size_exposure_mean": 0.01,
              "annual_turnover": {"tilt": 1.5, "cw": 0.5, "active": 1.0},
              "annual_cost_drag": {"tilt": 0.006, "cw": 0.002, "active": 0.004},
@@ -181,9 +165,6 @@ def me_coverage() -> dict:
 
 
 def stage_results(frozen: dict, header: dict) -> tuple[dict, dict]:
-    """Confirm and check results with the driver's shape. Confirm CW-PIT: 9 and 12 held events (equal cash_merger
-    counts in both loader runs), 3 path-break positions in each run, and 2 and 1 amendment 4 events that no book
-    holds; the pre-seal segment has 1 event and 1 position; the post-seal segment has none."""
     big = {"primary": {"cash_merger": 5, "failure": 4}, "last_close": {"cash_merger": 5, "failure": 7}}
     three = {run: [position(0), position(1), position(2, "cash_merger")] for run in RUNS}
     one = {"primary": {"failure": 1}, "last_close": {"failure": 1}}
@@ -241,8 +222,6 @@ LOG = [{"stage": "confirm", "refused": "shortlist_digest_mismatch", "detail": f"
 
 
 def write_run4(folder: Path, ctx: dict | None = None, edit=None, log: list | None = None) -> Path:
-    """Write the seven stage files and the run log as the driver does, with test B in the later stages. ``edit``
-    changes the results before they are written; ``log`` adds attempt lines before the confirm stage."""
     folder.mkdir(parents=True)
     ctx = context() if ctx is None else ctx
     found = results()
@@ -270,7 +249,6 @@ def write_run4(folder: Path, ctx: dict | None = None, edit=None, log: list | Non
 
 @pytest.fixture()
 def run2_digest(monkeypatch) -> None:
-    """The synthetic freeze stands in for the run 2 freeze that amendment 3 states."""
     frozen = crit.freeze_shortlist(results()["screen"]["records_for_freeze"])["digest_sha256"]
     monkeypatch.setattr(d, "run2_digest", lambda trial: frozen)
 
@@ -281,15 +259,12 @@ def run4(tmp_path, run2_digest) -> Path:
 
 
 def rewrite(folder: Path, stage: str, edit) -> None:
-    """Edit one stage file and renew its own digest file (the chain after it is not renewed)."""
     payload = json.loads((folder / f"{stage}.json").read_text())
     edit(payload)
     text = json.dumps(payload, sort_keys=True, indent=1) + "\n"
     (folder / f"{stage}.json").write_text(text)
     (folder / f"{stage}.sha256").write_text(d.sha256_bytes(text.encode()) + "\n")
 
-
-# The report ---------------------------------------------------------------------------------
 
 def test_a_full_run_gives_three_aggregate_files_with_the_same_bytes_on_a_second_run(run4, tmp_path) -> None:
     out = [tmp_path / "out1", tmp_path / "out2"]
@@ -308,7 +283,6 @@ def test_a_full_run_gives_three_aggregate_files_with_the_same_bytes_on_a_second_
         assert "/Users/" not in text and "/home/" not in text and str(tmp_path) not in text
         assert "break_row" not in text and "1996-03-29" not in text and "37.5" not in text
 
-    # R9: run 1 and run 2 by reference, the run 3 line, then each attempt of run 4, without its detail text.
     screen_sha = d.sha256_bytes((d.REPO / rep3.SCREEN_ATTEMPTS).read_bytes())
     assert lines[:2] == [{"run": 1, "status": "stopped", "see": rep3.SCREEN_ATTEMPTS, "file_sha256": screen_sha},
                          {"run": 2, "status": "completed", "see": rep3.SCREEN_ATTEMPTS, "file_sha256": screen_sha}]
@@ -326,7 +300,6 @@ def test_a_full_run_gives_three_aggregate_files_with_the_same_bytes_on_a_second_
     assert doc["runs"]["attempts"] == {"error": 1, "refused": 1, "written": 7}
     assert doc["runs"]["stage_sha256"] == {s: (run4 / f"{s}.sha256").read_text().strip() for s in d.STAGES}
 
-    # Test A, test B, and the R10 header.
     a = doc["test_a"]["runs"]["primary"]
     assert a["p_b"] == 1.0 and a["holm"]["A"] == pytest.approx(0.024) and a["holm_p_at_most_alpha"]
     assert a["decide_a"]["label"] == "met" and a["stop"] is None and a["check_means"]["vs_spy"] == 0.004
@@ -342,13 +315,11 @@ def test_a_full_run_gives_three_aggregate_files_with_the_same_bytes_on_a_second_
         (d.REPO / d.QUOTE_MANIFEST).read_bytes())
     assert doc["runs"]["code_commit"] == RUN_4_COMMIT and doc["runs"]["run"] == 4
 
-    # R10 sample reuse: the Markdown header lists every prior exposure of the trial file word for word.
     md = (out[0] / rep3.REPORT_MD).read_text()
     items = trial()["prior_exposures"]["items"]
     assert head["prior_exposures"] == items and len(items) == 4
     assert all(f"\n  - {item}\n" in md for item in items)
 
-    # The secondary family keeps its BY q-value beside each member; S5 is typed undefined.
     cell = doc["stages"]["confirm"]["secondary"]["primary"]["primary"]
     assert cell["members"]["S1"]["q_by"] == 0.1 and cell["undefined"]["S5"]["undefined_reason"] == "statistic_undefined"
     assert doc["stages"]["check"]["check_period_end"] == "2025-11"
@@ -356,9 +327,6 @@ def test_a_full_run_gives_three_aggregate_files_with_the_same_bytes_on_a_second_
 
 
 def test_the_public_weight_rule_on_nested_groups(run4) -> None:
-    """Confirm CW-PIT: cash_merger 5 and 5 in the two loader runs (the stage files cannot show the same events),
-    totals 9 and 12 (3 apart): totals only. Pre-seal: 1 event: no weight. Path breaks: 3 equal positions in both
-    runs: a CW weight sum; 1 position: none. No signal set gets a weight, and no single maximum is given."""
     doc, _ = rep3.build(run4)
     confirm = doc["stages"]["confirm"]["segments"]["confirm"]
     pre = doc["stages"]["check"]["segments"]["check_pre_seal"]
@@ -375,7 +343,6 @@ def test_the_public_weight_rule_on_nested_groups(run4) -> None:
     assert not rep.keys(doc) & (rep.SINGLE_MAX | {"each", "positions", "path_break_positions"})
     assert {"r4.check.check_pre_seal.weight_at_last_rebalance_sum", "path_break.check.check_pre_seal.weight_sum",
             "r4.confirm.confirm.by_cause.weight_at_last_rebalance_sum"} <= set(doc["missing"])
-    # Amendment 4: no held event, so no weight sum in any segment.
     for stage, names in rep3.SEGMENTS.items():
         for n in names:
             seg = doc["stages"][stage]["segments"][n]["exit_gap"]
@@ -387,7 +354,6 @@ def test_the_public_weight_rule_on_nested_groups(run4) -> None:
     (3, 3, 0, True), (3, 3, 1, False), (3, 3, 2, False), (3, 3, 3, True), (4, 3, 0, False), (2, 2, 0, False)])
 def test_path_break_weights_need_three_positions_and_runs_equal_or_three_apart(primary, shared, other,
                                                                                allowed) -> None:
-    """The last_close run holds ``shared`` positions of the primary run and ``other`` positions of its own."""
     first = [position(k) for k in range(primary)]
     second = first[:shared] + [position(k, "unknown") for k in range(other)]
     runs = {"primary": {"positions": first}, "last_close": {"positions": second}}
@@ -402,16 +368,14 @@ def exit_gap_part(held: tuple[int, int]) -> dict:
 
 
 @pytest.mark.parametrize("r4_held, gap_held, level, allowed", [
-    ((3, 6), (3, 6), "total", True),          # each R4 total holds the same events or 3 more
-    ((4, 7), (3, 6), "total", False),         # an R4 total and the held events of its run differ by 1 event
-    ((6, 6), (3, 6), "none", True),           # no R4 sum is given; the loader runs are 3 apart
-    ((3, 3), (3, 3), "none", False),          # equal counts in two loader runs need not be the same events
-    ((2, 2), (2, 2), "none", False),          # fewer than 3 held events
-    ((3, 6), (3, 6), "by_cause", True),       # the R4 unknown sum of each run holds the same events
-    ((4, 7), (3, 6), "by_cause", False)])     # the R4 unknown sum and the held events differ by 1 event
+    ((3, 6), (3, 6), "total", True),
+    ((4, 7), (3, 6), "total", False),
+    ((6, 6), (3, 6), "none", True),
+    ((3, 3), (3, 3), "none", False),
+    ((2, 2), (2, 2), "none", False),
+    ((3, 6), (3, 6), "by_cause", True),
+    ((4, 7), (3, 6), "by_cause", False)])
 def test_the_exit_gap_weight_sum_follows_the_public_weight_rule(r4_held, gap_held, level, allowed) -> None:
-    """The held amendment 4 events are CW-PIT R4 events of cause unknown. ``r4_held`` gives the unknown count of
-    each loader run; with ``by_cause``, cash_merger and failure have 3 and 6 events too, so each cause gets a sum."""
     other = 3 if level == "by_cause" else 0
     held = {run: {"cash_merger": other * (k + 1), "failure": other * (k + 1), "unknown": n}
             for k, (run, n) in enumerate(zip(RUNS, r4_held))}
@@ -428,9 +392,6 @@ def test_the_exit_gap_weight_sum_follows_the_public_weight_rule(r4_held, gap_hel
 
 @pytest.mark.parametrize("unknown, given", [((3, 6), True), ((2, 2), False)])
 def test_the_exit_gap_table_gives_each_loader_run(tmp_path, run2_digest, unknown, given) -> None:
-    """Confirm CW-PIT R4: cash_merger 5 and 5, failure 4 and 7, and the held amendment 4 events as cause unknown.
-    Held 3 and 6: each R4 total and the other loader run differ from them by at least 3 events, so the weight sum is
-    given. Held 2 and 2: fewer than 3, so it is withheld. The loader runs differ in each count."""
     held = {run: {"cash_merger": 5, "failure": 4 if run == "primary" else 7, "unknown": n}
             for run, n in zip(RUNS, unknown)}
     gap = {run: gap_events(n, k + 1) for k, (run, n) in enumerate(zip(RUNS, unknown))}
@@ -474,8 +435,6 @@ def test_the_text_never_calls_the_result_a_confirmation_or_claims_a_profit(run4)
             assert word not in rest
         assert rest.count("profit") == rest.count("no profitability claim")
 
-
-# Refusals -----------------------------------------------------------------------------------
 
 def bad_sha(folder: Path) -> None:
     (folder / "check.sha256").write_text("0" * 64 + "\n")
@@ -566,9 +525,6 @@ def test_a_confirm_or_check_file_without_exit_gap_events_refuses(tmp_path, run2_
 @pytest.mark.parametrize("shape, reason", [("as_run", "stage_missing"), ("all_stages", "trial_mismatch"),
                                            ("run_3_code_only", "code_mismatch")])
 def test_a_run_3_folder_refuses(tmp_path, capsys, run2_digest, shape, reason) -> None:
-    """Run 3 made its stage files from the trial file with amendments 1 to 3 and the code of b1b0517, wrote no
-    confirm or check file, and has no exit_gap_events. ``all_stages`` adds the two files it never wrote;
-    ``run_3_code_only`` gives them the merged trial file and keeps the run 3 code."""
     def no_gap(found: dict) -> None:
         for part in segment_parts(found):
             for run in RUNS:
@@ -585,8 +541,6 @@ def test_a_run_3_folder_refuses(tmp_path, capsys, run2_digest, shape, reason) ->
     assert f"refused: {reason}:" in capsys.readouterr().err
     assert list(out.iterdir()) == []
 
-
-# Guards -----------------------------------------------------------------------------------
 
 def put(doc: dict, path: tuple, value) -> None:
     for k in path[:-1]:
@@ -625,8 +579,6 @@ def test_an_attempt_line_with_its_detail_refuses(run4) -> None:
     assert stop.value.reason == "private_field_in_output"
 
 
-# Run facts and the screen report ------------------------------------------------------------
-
 @pytest.mark.parametrize("commit, digest", [(RUN_4_COMMIT, rep3.RUN_4["code_sha256"]), (MAIN_BEFORE, RUN_3_CODE)])
 def test_the_run_4_and_run_3_code_digests_are_the_code_of_their_commits(tmp_path, commit, digest) -> None:
     """``code_digest`` over the research/ and src/ Python files at the commit (CI checks out the full history): run 4
@@ -639,7 +591,6 @@ def test_the_run_4_and_run_3_code_digests_are_the_code_of_their_commits(tmp_path
 
 
 def test_the_screen_report_gives_the_same_bytes_as_on_main_before(tmp_path) -> None:
-    """The shared ``keys`` helper leaves every screen report output byte unchanged."""
     from test_m55_screen_report import RUN_2_STAGES, RUN_2_TRIAL, data_sha, write_run
     old = module_at(MAIN_BEFORE, "research/m55_screen_report.py", "m55_screen_report_before", tmp_path)
 

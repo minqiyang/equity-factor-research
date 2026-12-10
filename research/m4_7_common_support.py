@@ -45,8 +45,6 @@ TYPED_LABEL_REASONS = (MISSING_EXECUTION_HALT, MISSING_HORIZON_HALT, MISSING_HOR
 
 @dataclass(frozen=True)
 class SupportSchedule:
-    """The evaluation window, ``S_mask``, and the asset-level exclusion cells ``X`` at signal rows ``r - 1``."""
-
     reset_rows: np.ndarray
     d0: int
     d_last: int
@@ -61,11 +59,9 @@ class SupportSchedule:
 
     @property
     def evaluation_mask(self) -> pd.DataFrame:
-        """``E = S_mask & ~X``: the cells that IC pairs, labels, books, and benchmarks read."""
         return self.s_mask & ~self.exclusions
 
     def breadth(self) -> pd.DataFrame:
-        """Per evaluation reset: signal-eligible, support-excluded, and evaluated asset counts."""
         rows = self.evaluation_resets - 1
         eligible = self.s_mask.to_numpy(dtype=bool)[rows].sum(axis=1)
         excluded = self.exclusions.to_numpy(dtype=bool)[rows].sum(axis=1)
@@ -81,13 +77,11 @@ class SupportSchedule:
 
 
 def scheduled_reset_rows(calendar: pd.DatetimeIndex) -> np.ndarray:
-    """Rows of ``R``: the last calendar row of each month (the engine's ``ME`` resets)."""
     months = pd.Series(calendar.to_period("M"))
     return np.flatnonzero(~months.duplicated(keep="last").to_numpy())
 
 
 def signal_eligibility(mask: pd.DataFrame, bars: pd.DataFrame) -> pd.DataFrame:
-    """``S_mask = E_sig & B`` with ``E_sig[t] = M[t + 1]`` and ``E_sig[N - 1] = False``."""
     _require_aligned(mask, bars)
     return mask.astype(bool).shift(-1, fill_value=False) & bars.astype(bool)
 
@@ -136,7 +130,6 @@ def common_support_schedule(
     calendar: pd.DatetimeIndex, bars: pd.DataFrame, mask: pd.DataFrame,
     unresolved_rows: Mapping[str, int], d0: int, settled_rows: Mapping[str, int] | None = None,
 ) -> SupportSchedule:
-    """Sections 4.1-4.2 under support v2: one window ``[d0, d_last]`` and the asset-level cells ``X``."""
     if not bars.index.equals(calendar):
         raise ValueError("bars must be indexed by the calendar")
     reset_rows = scheduled_reset_rows(calendar)
@@ -196,15 +189,6 @@ def residual_disappearances(
     schedule: SupportSchedule, bars: pd.DataFrame, accepted: set[str] | frozenset[str],
     candidates: Mapping[str, int],
 ) -> tuple[tuple[str, int, int], ...]:
-    """``census_zero_residual_v2`` parts 1 and 2: ``(permanent_id, stop_row, reset_row)`` sorted (M4.8 plan 4.6).
-
-    A stop at row ``s`` belongs to the window ``(r, h(r)]`` of consecutive
-    evaluation resets. Part 1 takes each candidate settlement row in
-    ``(d0, d_last]``; part 2 takes each asset whose last bar ``l < d_last``
-    leaves it without a bar through the last book row (``s = l + 1``). A stop
-    is residual when its asset lies in ``P_r`` of that window and has no
-    accepted settlement.
-    """
     held = potentially_held(schedule, bars)
     resets = schedule.evaluation_resets.tolist()
     present = bars.to_numpy(dtype=bool)[: schedule.d_last + 1]
@@ -223,7 +207,6 @@ def residual_disappearances(
 
 
 def claim_demand(validation_rows: list[dict], residual: tuple[tuple[str, int, int], ...]) -> dict[str, object]:
-    """Claim demand (M4.8 plan 3.6): residual candidates whose only failures are projection-pass timing bounds."""
     timing_only = {row["permanent_id"] for row in validation_rows
                    if row.get("terms_pass") == "terms_valid" and row.get("timing_failures")}
     demand = len({pid for pid, _, _ in residual} & timing_only)
@@ -232,7 +215,6 @@ def claim_demand(validation_rows: list[dict], residual: tuple[tuple[str, int, in
 
 
 def residual_bound_events(residual: tuple[tuple[str, int, int], ...], calendar: pd.DatetimeIndex) -> pd.DataFrame:
-    """``residual_disappearance_minus_100pct_bound_v1``: each residual stop settles at ``rho = -1`` at its row (4.8)."""
     rows = [{"event_id": f"RB-{pid}-{calendar[stop].date().isoformat()}", "permanent_id": pid,
              "effective_date": calendar[stop], "known_at": calendar[stop - 1], "reference_date": calendar[stop - 1],
              "terminal_return": -1.0, "return_basis": "prior_observed_close_to_cash"} for pid, stop, _ in residual]
@@ -241,7 +223,6 @@ def residual_bound_events(residual: tuple[tuple[str, int, int], ...], calendar: 
 
 
 def ic_month_set(schedule: SupportSchedule) -> tuple[tuple[int, ...], dict[str, tuple[int, ...]]]:
-    """``T_IC``: every evaluation reset with a following reset; the last reset's horizon is unmeasured."""
     resets = [int(r) for r in schedule.evaluation_resets]
     return tuple(resets[:-1]), {"ic_month_horizon_unmeasured": tuple(resets[-1:])}
 
@@ -310,7 +291,6 @@ def monthly_rank_ic(
     signal: pd.DataFrame, labels: pd.DataFrame, label_resets: tuple[int, ...],
     *, min_pairs: int = MIN_IC_PAIRS,
 ) -> pd.DataFrame:
-    """Rank IC at each reset from the signal and label rows ``t = r - 1``, with typed validity."""
     _require_aligned(signal, labels)
     rows = [r - 1 for r in label_resets]
     pairs = (signal.notna() & labels.notna()).iloc[rows].sum(axis=1)
@@ -345,8 +325,6 @@ SUPPORT_FILE = "census/asset_support.json"
 
 @dataclass(frozen=True)
 class SnapshotSupport:
-    """The support inputs read from a snapshot and the schedule derived from them."""
-
     calendar: pd.DatetimeIndex
     holdout_end: str
     calendar_source: str
@@ -359,12 +337,6 @@ class SnapshotSupport:
     discovery_inputs_sha256: str
 
     def record(self) -> dict:
-        """The private ``census/asset_support.json`` body without its digests.
-
-        ``exclusions`` lists ``[permanent_id, reset date, reason]`` per cell of
-        ``X``; the file stays inside the snapshot (R11). Every other field is a
-        count or a date.
-        """
         schedule, iso = self.schedule, [day.date().isoformat() for day in self.calendar]
         included, _ = ic_month_set(schedule)
         breadth = schedule.breadth()
@@ -396,19 +368,6 @@ class SnapshotSupport:
 
 
 def write_support_files(snapshot_dir) -> SnapshotSupport:
-    """Wire the pure core to a snapshot and emit the private support file (plan 4.1, 4.2, support v2).
-
-    Bar presence comes from the panel files, the mask from
-    ``resolve_pit_universe_mask``, and ``U`` from the delisting candidates
-    without an engine event; the frame columns are the member permanent IDs
-    with a discovery panel. Refuses ``derived_artifact_stale`` when the
-    inventory, a panel file, or the terminal validation report no longer
-    matches the current manifest (S7), and refuses
-    ``derived_artifact_stale:terminal_events_engine_mismatch`` unless the
-    engine event table is the projection of the current validation report.
-    Writes ``census/asset_support.json``. A rule v2 snapshot goes to
-    ``write_support_files_v3``.
-    """
     from data.constituent_table import load_constituent_intervals_csv
     from data.holdout_partition import PARTITION_RULE_V1, SnapshotRefusal, sha256_bytes
     from research.m4_7_terminal_evidence import read_engine_events, require_current_terminal
@@ -453,11 +412,6 @@ SUPPORT_FILE_V3 = "census/asset_support_v3.json"
 
 def segment_bars(root, inventory: dict, side: str, pids: list[str],
                  calendar: pd.DatetimeIndex) -> tuple[pd.DataFrame, list[str]]:
-    """Bar presence on one segment's calendar from that side's panel files, hash-checked (SL-1, S7).
-
-    Also returns the side directories of the files actually opened, the
-    segment's access log (A2-B-ADV-1).
-    """
     from data.holdout_partition import SnapshotRefusal, sha256_bytes
     from research.m4_7_universe_build import _parquet
 
@@ -476,14 +430,6 @@ def segment_bars(root, inventory: dict, side: str, pids: list[str],
 
 
 def write_support_files_v3(snapshot) -> dict:
-    """Rule v2 support per segment (M4.8 plan 4.1, 4.6, 3.6); writes the private ``census/asset_support_v3.json``.
-
-    Each segment reads only its side's panel files on rows
-    ``[feature_floor_row, last_book_row]``: the causal schedule, ``P_r`` cell
-    counts, and the residual over ``P_r``. Claim demand comes from the current
-    validation report, and ``terminal_summary`` is the census v3 input in the
-    approved public vocabulary.
-    """
     from data.constituent_table import load_constituent_intervals_csv
     from data.holdout_partition import SnapshotRefusal
     from research.m4_7_terminal_evidence import read_engine_events, require_current_terminal, snapshot_segments, \
@@ -540,14 +486,6 @@ def snapshot_support(
     calendar: pd.DatetimeIndex, holdout_end: str, calendar_source: str, intervals: pd.DataFrame,
     events: pd.DataFrame, bars: pd.DataFrame, master: pd.DataFrame, inputs: str, d0: int,
 ) -> SnapshotSupport:
-    """The support schedule from a bar-presence matrix whose columns are the member permanent IDs.
-
-    The mask comes from ``resolve_pit_universe_mask`` over the member events,
-    the settled rows from the engine events, and ``U`` from the delisting
-    candidates without an engine event. The census passes bars read from the
-    panel files; the runner passes the loaded panel's missing-value pattern
-    (plan 4.5).
-    """
     assets = list(bars.columns)
     events = events[events["permanent_id"].isin(assets)].reset_index(drop=True)
     if assets:

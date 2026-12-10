@@ -6071,7 +6071,6 @@ def test_ledger_epoch_golden_semantic_facts_and_fail_closed_vectors() -> None:
         lambda: _ledger_event_identity_projection(sequence_repaired_stub)
     )
 
-    # Independent semantic facts; these do not project the rejected stub payload.
     campaign_id = "cmp_00000000000000000000000000000005"
     experiment_id = "exp_00000000000000000000000000000006"
     family_id = "tfm_00000000000000000000000000000007"
@@ -6669,8 +6668,6 @@ def test_controller_review_rules_follow_materiality_and_card_failure_limit() -> 
 
 
 def test_retirement_deletes_code_and_no_ablation_section_remains() -> None:
-    # Owner decision O-14 (2026-10-01): the standing ablation rule is removed; a
-    # retired capability's code is deleted in the same PR instead.
     agents = (PROJECT_ROOT / "AGENTS.md").read_text(encoding="utf-8")
     controller = (PROJECT_ROOT / "docs/codex_long_running_controller.md").read_text(
         encoding="utf-8"
@@ -6859,7 +6856,6 @@ NETWORK_MODULES = (
     "ccxt",
     "ib_insync",
 )
-# The public factor loader downloads the public academic files that R11 authorizes.
 NETWORK_ALLOWLIST = {"src/data/eodhd_retrieval.py", "src/data/public_factors.py", "src/data/sec_edgar.py"}
 
 

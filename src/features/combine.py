@@ -1,10 +1,3 @@
-"""Factor combination helpers for research feature panels.
-
-This module combines already-preprocessed factor panels with explicit weights.
-It does not normalize raw factors, define portfolio construction, connect to a
-backtest, fetch data, or make profitability claims.
-"""
-
 from __future__ import annotations
 
 from numbers import Real
@@ -19,32 +12,6 @@ def combine_factors(
     factors: dict[str, pd.DataFrame],
     weights: dict[str, float],
 ) -> pd.DataFrame:
-    """Combine aligned factor panels with explicit weights.
-
-    Each supplied factor must be a numeric date-indexed asset panel with the
-    same dates and columns as every other factor. Missing values are rejected
-    under the default strict policy so the caller must make missing-data
-    decisions before combination.
-
-    The output is a research feature panel. It is not a trading signal,
-    strategy, backtest integration, or profitability claim.
-
-    Args:
-        factors: Non-empty mapping of factor names to DataFrames indexed by
-            increasing dates with assets as columns.
-        weights: Mapping of factor names to finite numeric weights. Keys must
-            exactly match ``factors``.
-
-    Returns:
-        A DataFrame containing ``sum(weight[name] * factors[name])`` with the
-        same index and columns as the input panels.
-
-    Raises:
-        TypeError: If inputs have invalid types or weights are non-numeric.
-        ValueError: If mappings are empty or mismatched, panels are misaligned,
-            factor values contain ``NaN``, or all weights are zero.
-    """
-
     if not isinstance(factors, dict):
         raise TypeError("factors must be a dict of factor name to DataFrame")
 

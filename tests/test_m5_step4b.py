@@ -1,9 +1,3 @@
-"""Milestone 5 step 4b (amendment 5 revision 2): the required tests on synthetic fixtures.
-
-Every fixture is synthetic (``tests/m5_step4_support.py`` for the books, ``tests/m5_step4b_support.py`` for
-companyfacts and the CIK map). No test reads a snapshot row, the SEC cache, or the network.
-"""
-
 from __future__ import annotations
 
 import dataclasses
@@ -33,10 +27,6 @@ from data.sec_edgar import COMPANYFACTS_URL
 
 pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("m5_step4b")]
 REPO_ROOT = Path(__file__).resolve().parents[1]
-# The step 4 synthetic outputs before the step 4b parameterization (base `aad02a0`): the summary as sorted JSON text,
-# and the report rendered from the in-memory summary (`STEP4_REPORT`). The regression tests compare the recomputed
-# summary with the first and the report rendered from the recomputed summary with the second; a third pin covers the
-# report rendered from the stored summary.
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 STEP4_GOLDEN = FIXTURES / "m5_step4_synthetic_summary.json"
 STEP4_REPORT = FIXTURES / "m5_step4_synthetic_report.md"
@@ -76,7 +66,6 @@ def _flat_prices(close: float = 20.0, n: int = 40, start: str = "2012-01-02", fa
 
 
 def _gp_doc(**concepts):
-    """A company with SE, Assets, NI at FY2011 and the named GP components."""
     a = fb.accn(9, 2012)
     start, end = fb.fy(2011)
     gaap = {sig.SE: {"USD": [fb.fact(100.0, end, "2012-03-01", a)]},
@@ -87,15 +76,13 @@ def _gp_doc(**concepts):
     return fb.document(gaap, [fb.fact(50.0, "2012-02-20", "2012-03-01", a)])
 
 
-# ---------------------------------------------------------------- future perturbation (required test 1)
-
 def test_future_perturbation_filing_and_prices(chain):
     seg = chain["segments"]["pre"]
     r = int(seg.schedule.evaluation_resets[16])
     day = seg.calendar[r - 1]
     asset = fx.ASSETS[12]
     col = list(seg.prices.columns).index(asset)
-    year = day.year - 1                                   # the fiscal year normally filed in March of ``day.year``
+    year = day.year - 1
     base_value = s4b.sec_panels(seg, chain["sec"]).signals[sig.BM].iloc[r - 1, col]
     on_day = fb.sec_inputs({asset: fb.company(asset, {year: day.date().isoformat()})})
     before = fb.sec_inputs({asset: fb.company(asset, {year: (day - pd.Timedelta(days=1)).date().isoformat()})})
@@ -103,10 +90,9 @@ def test_future_perturbation_filing_and_prices(chain):
     on_value = s4b.sec_panels(seg, on_day).signals[sig.BM].iloc[r - 1, col]
     late_value = s4b.sec_panels(seg, late).signals[sig.BM].iloc[r - 1, col]
     before_value = s4b.sec_panels(seg, before).signals[sig.BM].iloc[r - 1, col]
-    assert on_value == late_value                          # filed on date(r - 1) or later: not yet usable
-    assert before_value != on_value                        # filed the calendar day before: usable
+    assert on_value == late_value
+    assert before_value != on_value
     assert np.isfinite(base_value)
-    # A price change after row r - 1 leaves the SEC signal row and the target at r unchanged.
     paths = fx.vendor_paths()
     shocked = {k: v.copy() for k, v in paths.items()}
     for field in ("open", "high", "low", "close", "adjusted_close"):
@@ -126,7 +112,6 @@ def test_future_perturbation_filing_and_prices(chain):
 
 
 def test_engine_reads_the_signal_only_at_row_r_minus_1(chain):
-    """A price signal kept only at rows r - 1 gives the same book: the SEC panels need no other row."""
     seg = chain["segments"]["pre"]
     full = s4.book_signal(seg, "MOM_12_1")
     keep = np.zeros(len(full), dtype=bool)
@@ -150,8 +135,6 @@ def test_engine_rebalances_on_the_schedule_resets(chain):
         s4b.check_rebalance_rows(shifted, books)
     assert stop.value.reason == "sec_rebalance_rows_mismatch"
 
-
-# ---------------------------------------------------------------- first_filed (2) and annual keys (3)
 
 def _se_doc(facts, flows=True):
     start, end = fb.fy(2010)
@@ -178,7 +161,6 @@ def test_first_filed_never_replaced_and_amendment_first():
 
 
 def test_same_day_10k_and_10ka_is_not_amendment_first():
-    """OPUS-S4BF-R2-A1: amendment-first only when every earliest-filed fact is an /A filing."""
     end = "2010-12-31"
     mixed = [fb.fact(90.0, end, "2011-03-01", "0000000009-11-000002", form="10-K/A"),
              fb.fact(100.0, end, "2011-03-01", "0000000009-11-000003"),
@@ -191,10 +173,10 @@ def test_same_day_10k_and_10ka_is_not_amendment_first():
 
 
 def test_annual_and_instant_keys():
-    assert not sig.annual("2010-01-01", "2010-12-16")      # 349 days
-    assert sig.annual("2010-01-01", "2010-12-17")          # 350
-    assert sig.annual("2010-01-01", "2011-01-16")          # 380
-    assert not sig.annual("2010-01-01", "2011-01-17")      # 381
+    assert not sig.annual("2010-01-01", "2010-12-16")
+    assert sig.annual("2010-01-01", "2010-12-17")
+    assert sig.annual("2010-01-01", "2011-01-16")
+    assert not sig.annual("2010-01-01", "2011-01-17")
     a = "0000000009-11-000001"
     start, end = fb.fy(2010)
     doc = fb.document({sig.SE: {"USD": [fb.fact(100.0, end, "2011-03-01", a),
@@ -202,19 +184,17 @@ def test_annual_and_instant_keys():
                                                 form="10-K")]},
                        sig.NI: {"USD": [fb.fact(5.0, end, "2011-03-01", a, start=start)]}})
     fund = sig.fundamentals(_cf(doc), "2011-09-01")[sig.BM]
-    assert fund["end"] == end                              # the mid-year instant has no annual flow in its accn
+    assert fund["end"] == end
 
-
-# ---------------------------------------------------------------- selection, staleness, amendment order (4, 5)
 
 def test_selection_and_staleness():
     doc = _gp_doc(GrossProfit=[fb.fact(40.0, "2010-12-31", "2011-03-01", fb.accn(9, 2011),
                                        start="2010-01-01")])
-    assert _value(doc, sig.GP_AT, "2012-04-02") == (None, "concept_missing")   # GP only at another end
+    assert _value(doc, sig.GP_AT, "2012-04-02") == (None, "concept_missing")
     ok = _gp_doc(GrossProfit=[fb.fact(40.0, "2011-12-31", "2012-03-01", fb.accn(9, 2012), start="2011-01-01")])
-    assert _value(ok, sig.GP_AT, "2013-06-30") == (0.1, None)                   # E* exactly 18 months earlier
+    assert _value(ok, sig.GP_AT, "2013-06-30") == (0.1, None)
     assert _value(ok, sig.GP_AT, "2013-07-01") == (None, "stale")
-    assert _value(ok, sig.GP_AT, "2012-03-01") == (None, "no_annual_fact")       # filed on d is not usable
+    assert _value(ok, sig.GP_AT, "2012-03-01") == (None, "no_annual_fact")
 
 
 def _anchor_years(amend_latest: bool, with_older: bool) -> dict:
@@ -234,7 +214,6 @@ def test_amendment_first_order():
     assert _value(_anchor_years(True, False), sig.BM, "2012-04-02", prices, 0, 60) == (None, "amendment_first")
     value, reason = _value(_anchor_years(False, True), sig.BM, "2012-04-02", prices, 0, 60)
     assert reason is None and value == pytest.approx(100.0 / (10.0 * 20.0))
-    # An amendment-first first chain concept at E* decides: no fall-through to the next concept or to 0.
     a, a_amend = fb.accn(9, 2012), fb.accn(9, 2012, 7)
     start, end = fb.fy(2011)
     for chain_concepts, signal in ((("PreferredStockValue", "PreferredStockValueOutstanding"), sig.BM),
@@ -243,7 +222,6 @@ def test_amendment_first_order():
                                    (("CostOfGoodsAndServicesSold", "CostOfRevenue"), sig.GP_AT)):
         flow = signal == sig.GP_AT
         first, second = chain_concepts
-        # The first concept is first tagged in a later 10-K/A, which also restates an annual flow.
         extra = {first: [fb.fact(7.0, end, "2012-03-15", a_amend, form="10-K/A", start=start if flow else None)],
                  second: [fb.fact(9.0, end, "2012-03-01", a, start=start if flow else None)],
                  "OperatingIncomeLoss": [fb.fact(1.0, end, "2012-03-15", a_amend, form="10-K/A", start=start)]}
@@ -253,14 +231,11 @@ def test_amendment_first_order():
         assert _value(doc, signal, "2012-04-02", prices, 0, 60) == (None, "amendment_first"), first
 
 
-# ---------------------------------------------------------------- chains (6)
-
 def test_chains_preferred_gross_profit_and_cogs():
     prices = _flat_prices(start="2012-01-02", n=80)
     a = fb.accn(9, 2012)
     start, end = fb.fy(2011)
     old_a = fb.accn(9, 2011)
-    # Preferred: an untagged line at E* after an earlier tagged year gives 0 and the counted status.
     doc = _gp_doc(PreferredStockValue=[fb.fact(30.0, "2010-12-31", "2011-03-01", old_a)])
     cf = _cf(doc)
     fund = sig.fundamentals(cf, "2012-04-02")[sig.BM]
@@ -268,15 +243,13 @@ def test_chains_preferred_gross_profit_and_cogs():
     tagged = _gp_doc(PreferredStockValueOutstanding=[fb.fact(30.0, end, "2012-03-01", a)],
                      PreferredStockIncludingAdditionalPaidInCapitalNetOfDiscount=[fb.fact(60.0, end, "2012-03-01", a)])
     assert sig.fundamentals(_cf(tagged), "2012-04-02")[sig.BM]["numerator"] == 70.0
-    # A later-filed preferred fact at E* does not change an earlier rebalance.
-    late_a = fb.accn(9, 2012, 3)                            # a later 10-K-form filing with its own annual flow
+    late_a = fb.accn(9, 2012, 3)
     late = _gp_doc(PreferredStockValue=[fb.fact(30.0, end, "2012-05-01", late_a)],
                    OperatingIncomeLoss=[fb.fact(1.0, end, "2012-05-01", late_a, start=start)])
     assert sig.fundamentals(_cf(late), "2012-04-02")[sig.BM]["numerator"] == 100.0
     assert sig.fundamentals(_cf(late), "2012-06-01")[sig.BM]["numerator"] == 70.0
     negative = _gp_doc(PreferredStockValue=[fb.fact(100.0, end, "2012-03-01", a)])
     assert _value(negative, sig.BM, "2012-04-02", prices, 0, 60) == (None, "be_nonpositive")
-    # GrossProfit precedes Revenue - COGS; Revenue and COGS must share start and end.
     both = _gp_doc(GrossProfit=[fb.fact(40.0, end, "2012-03-01", a, start=start)],
                    Revenues=[fb.fact(300.0, end, "2012-03-01", a, start=start)],
                    CostOfRevenue=[fb.fact(100.0, end, "2012-03-01", a, start=start)])
@@ -284,7 +257,6 @@ def test_chains_preferred_gross_profit_and_cogs():
     shifted = _gp_doc(Revenues=[fb.fact(300.0, end, "2012-03-01", a, start=start)],
                       CostOfRevenue=[fb.fact(100.0, end, "2012-03-01", a, start="2011-01-05")])
     assert _value(shifted, sig.GP_AT, "2012-04-02") == (None, "concept_missing")
-    # CostOfGoodsSold only after the two earlier COGS concepts have no key at E*.
     cogs = _gp_doc(Revenues=[fb.fact(300.0, end, "2012-03-01", a, start=start)],
                    CostOfRevenue=[fb.fact(100.0, end, "2012-03-01", a, start=start)],
                    CostOfGoodsSold=[fb.fact(200.0, end, "2012-03-01", a, start=start)])
@@ -295,8 +267,6 @@ def test_chains_preferred_gross_profit_and_cogs():
     bank = _gp_doc(Revenues=[fb.fact(300.0, end, "2012-03-01", a, start=start)])
     assert _value(bank, sig.GP_AT, "2012-04-02") == (None, "concept_missing")
 
-
-# ---------------------------------------------------------------- shares (7) and ME (8)
 
 def _shares_doc(dei=None, cso=None):
     a = fb.accn(9, 2012)
@@ -328,7 +298,7 @@ def test_me_split_continuity():
     calendar = pd.bdate_range("2012-02-01", periods=n)
     s_row = int(calendar.searchsorted(pd.Timestamp("2012-02-15"), side="right")) - 1
     raw = np.full(n, 40.0)
-    raw[s_row + 3:] = 20.0                                   # a 2-for-1 split between p and r - 1
+    raw[s_row + 3:] = 20.0
     factor = np.where(np.arange(n) >= s_row + 3, 0.5, 1.0)
     split = sig.PricePanel(calendar, pd.Index(["X"]), (raw / factor).reshape(n, 1), factor.reshape(n, 1))
     plain = sig.PricePanel(calendar, pd.Index(["X"]), np.full((n, 1), 40.0), np.ones((n, 1)))
@@ -336,16 +306,16 @@ def test_me_split_continuity():
     assert split.market_equity(0, row, "2012-02-15", 10.0) == pytest.approx(10.0 * 2 * 20.0)
     assert split.market_equity(0, row, "2012-02-15", 10.0) == plain.market_equity(0, row, "2012-02-15", 10.0)
     later = factor.copy()
-    later[row + 1:] = 0.25                                   # a split after r - 1 never enters ME at r - 1
+    later[row + 1:] = 0.25
     raw_later = raw.copy()
     raw_later[row + 1:] = 10.0
     after = sig.PricePanel(calendar, pd.Index(["X"]), (raw_later / later).reshape(n, 1), later.reshape(n, 1))
     assert after.market_equity(0, row, "2012-02-15", 10.0) == split.market_equity(0, row, "2012-02-15", 10.0)
-    assert plain.market_equity(0, row, "2012-01-15", 10.0) is None          # s before the loaded rows
+    assert plain.market_equity(0, row, "2012-01-15", 10.0) is None
     gappy = np.full((n, 1), 40.0)
     gappy[:s_row + 1] = np.nan
     far = sig.PricePanel(calendar, pd.Index(["X"]), gappy, np.ones((n, 1)))
-    assert far.market_equity(0, row, "2012-02-15", 10.0) is None            # no finite close within 10 rows
+    assert far.market_equity(0, row, "2012-02-15", 10.0) is None
     near = gappy.copy()
     near[s_row - 9] = 40.0
     assert sig.PricePanel(calendar, pd.Index(["X"]), near, np.ones((n, 1))).market_equity(
@@ -355,8 +325,6 @@ def test_me_split_continuity():
         0, row, "2012-02-15", 10.0) is None
 
 
-# ---------------------------------------------------------------- identity gate (9) and pins (10)
-
 def test_identity_gate(chain):
     doc = chain["doc"]
     for sid, seg in chain["segments"].items():
@@ -365,7 +333,7 @@ def test_identity_gate(chain):
             col = list(seg.prices.columns).index(asset)
             for s in sig.SIGNALS:
                 assert not np.isfinite(panels.signals[s].iloc[:, col]).any()
-            assert np.isfinite(s4.book_signal(seg, "MOM_12_1").iloc[:, col]).any()   # still in the price sleeves
+            assert np.isfinite(s4.book_signal(seg, "MOM_12_1").iloc[:, col]).any()
         share = doc["sec_share"][sid][sig.BM]
         for reason, n_ids in (("identity_unmapped", 1), ("identity_ambiguous", 1), ("identity_multi_class", 2),
                               ("facts_absent", 1)):
@@ -452,7 +420,6 @@ def test_identity_pool_mismatch_refuses(chain):
     with pytest.raises(runner.RunnerStop) as stop:
         s4b.check_identity_pool(chain["segments"], short)
     assert stop.value.reason == "sec_identity_pool_mismatch"
-    # An asset in the mask only on warm-up rows before d0 - 1 enters no ranking set and no member-day.
     seg = chain["segments"]["pre"]
     col = list(seg.prices.columns).index(fx.ASSETS[20])
     mask = seg.schedule.evaluation_mask.copy()
@@ -462,10 +429,7 @@ def test_identity_pool_mismatch_refuses(chain):
     s4b.check_identity_pool({"pre": warm_only}, short)
 
 
-# ---------------------------------------------------------------- reasons (11) and member-day statuses (12)
-
 def test_sec_reasons_frozen_order_and_stale_before_missing():
-    """OPUS-S4BF-R2-A2: the first applicable reason of the frozen order; stale wins over concept_missing."""
     assert len(sig.REASON_ORDER) == 15 and sig.REASON_ORDER[0] == sig.NOT_RANKED
     amendment = json.loads((REPO_ROOT / s4b.AMENDMENT_5_PATH).read_text())
     assert [r["type"] for r in amendment["missingness"]["sec_reasons"]["order"]] == list(sig.REASON_ORDER)
@@ -490,17 +454,16 @@ def test_every_ranking_set_member_gets_one_rebalance_status(chain):
 
 
 def _day_fixture():
-    """Six members over two rebalances (rows 3 and 8) and rows 3 to 12."""
     rows, cols = 13, ["M0", "M1", "M2", "M3", "M4", "M5"]
     mask = np.zeros((rows, len(cols)), dtype=bool)
-    mask[:, 0] = True                                      # always in
-    mask[5:, 1] = True                                     # enters between rebalances (after row 3)
-    mask[:6, 2] = True                                     # exits between rebalances
+    mask[:, 0] = True
+    mask[5:, 1] = True
+    mask[:6, 2] = True
     mask[:, 3] = True
-    mask[7, 3] = False                                     # bar gap covering r - 1 = 7, resumes at 8
+    mask[7, 3] = False
     mask[:, 4] = True
-    mask[5, 4] = False                                     # bar gap between rebalances, not covering r - 1
-    mask[9:, 5] = True                                     # enters after the second rebalance
+    mask[5, 4] = False
+    mask[9:, 5] = True
     frame = pd.DataFrame(mask, columns=cols)
     schedule = SimpleNamespace(evaluation_mask=frame, evaluation_resets=np.array([3, 8]), d0=3, d_last=12)
     seg = SimpleNamespace(schedule=schedule, prices=frame, offset=0, segment_id="pre")
@@ -515,16 +478,15 @@ def _day_fixture():
 def test_member_day_statuses_partition_the_mask():
     seg, panels = _day_fixture()
     days = s4b.day_statuses(seg, panels, sig.BM)
-    assert list(days[3:8, 1]) == [None, None, sig.NOT_RANKED, sig.NOT_RANKED, sig.NOT_RANKED]   # entrant
-    assert list(days[3:8, 2]) == ["stale", "stale", "stale", None, None]                        # stops at exit
-    assert list(days[8:13, 3]) == [sig.NOT_RANKED] * 5                                          # gap covers r - 1
+    assert list(days[3:8, 1]) == [None, None, sig.NOT_RANKED, sig.NOT_RANKED, sig.NOT_RANKED]
+    assert list(days[3:8, 2]) == ["stale", "stale", "stale", None, None]
+    assert list(days[8:13, 3]) == [sig.NOT_RANKED] * 5
     assert list(days[3:8, 4]) == ["price_missing", "price_missing", None, "price_missing", "price_missing"]
     assert list(days[8:13, 1]) == ["shares_missing"] * 5
     assert list(days[9:13, 5]) == [sig.NOT_RANKED] * 4
     out = s4b.member_day_statuses(seg, panels, None)[sig.BM]
     assert out["denominator"] == int(seg.schedule.evaluation_mask.to_numpy()[3:13].sum())
     assert sum(out["by_status"].values()) == out["denominator"]
-    # No status uses a later rebalance's information.
     later = {s: {3: v[3], 8: np.array(["stale"] * 6, dtype=object)} for s, v in panels.statuses.items()}
     changed = s4b.day_statuses(seg, dataclasses.replace(panels, statuses=later), sig.BM)
     assert all(a == b for a, b in zip(days[3:8].ravel(), changed[3:8].ravel()))
@@ -533,7 +495,7 @@ def test_member_day_statuses_partition_the_mask():
 def test_member_day_gap_or_double_count_refuses():
     seg, panels = _day_fixture()
     broken = {s: {3: v[3].copy(), 8: v[8]} for s, v in panels.statuses.items()}
-    broken[sig.BM][3][0] = None                            # a ranking-set member without a rebalance status
+    broken[sig.BM][3][0] = None
     with pytest.raises(runner.RunnerStop) as stop:
         s4b.member_day_statuses(seg, dataclasses.replace(panels, statuses=broken), None)
     assert stop.value.reason == "sec_share_unreconciled"
@@ -545,8 +507,7 @@ def test_member_day_gap_or_double_count_refuses():
 
 
 def test_locked_holding_stays_held_while_its_day_is_not_ranked(chain):
-    """GPT-S4BF-R2-A1 and OPUS-S4BF-R2-A3: a retained halt keeps its engine holding; its status stays distinct."""
-    seg = chain["segments"]["pre"]                          # pre rows equal full-calendar rows
+    seg = chain["segments"]["pre"]
     resets = [int(r) for r in seg.schedule.evaluation_resets]
     k = 10
     r = resets[k]
@@ -555,7 +516,7 @@ def test_locked_holding_stays_held_while_its_day_is_not_ranked(chain):
     asset = before[before > 0].index[0]
     paths = fx.vendor_paths()
     for field in ("open", "high", "low", "close", "adjusted_close", "volume"):
-        paths[field].iloc[r - 1:r + 1, fx.ASSETS.index(asset)] = np.nan       # halted at r - 1 and r
+        paths[field].iloc[r - 1:r + 1, fx.ASSETS.index(asset)] = np.nan
     halted = fx.prepared(paths)["pre"]
     panels = s4b.sec_panels(halted, chain["sec"])
     col = list(halted.prices.columns).index(asset)
@@ -566,13 +527,11 @@ def test_locked_holding_stays_held_while_its_day_is_not_ranked(chain):
     after = [t for t in range(r + 1, resets[k + 1]) if halted.schedule.evaluation_mask.iloc[t, col]]
     assert after and all(days[t, col] == sig.NOT_RANKED for t in after)
     held = book.holdings[asset].reindex(halted.calendar[after])
-    assert (held > 0).all()                                 # the locked position stays held
+    assert (held > 0).all()
     counts = s4b.member_day_statuses(halted, panels, None)[sig.EP]
     assert counts["by_status"][sig.NOT_RANKED] >= len(after)
     assert s4b.LOCKED_HOLDINGS in s4b.render_report(_render_doc(chain))
 
-
-# ---------------------------------------------------------------- empty target (13), step 4 regression (14)
 
 def test_empty_sec_sleeve_refuses(chain):
     seg = chain["segments"]["pre"]
@@ -586,7 +545,6 @@ def test_empty_sec_sleeve_refuses(chain):
 
 @pytest.fixture(scope="module")
 def step4_live() -> dict:
-    """The recomputed step 4 synthetic summary in its in-memory order, as the step 4 runner renders it."""
     return s4.summarize(s4.evaluate(fx.prepared(), fx.public(), {fx.STOP_ASSET}, None))
 
 
@@ -599,9 +557,6 @@ def _step4_summary(segments=None, public=None) -> dict:
 
 
 def _differences(got, want, path: str = "") -> list[str]:
-    """Paths where ``got`` differs from ``want``: exact for keys, lengths, and every non-float leaf; floats within
-    REL_TOL relative plus ABS_TOL absolute. The bound absorbs last-bit platform differences, so a deterministic
-    change smaller than it (a Sharpe times 1 + 1e-10) also passes; dictionary order is not compared."""
     if isinstance(want, dict):
         if not isinstance(got, dict) or set(got) != set(want):
             return [path or "/"]
@@ -634,8 +589,6 @@ def _same_line(got: str, want: str) -> bool:
 
 
 def test_step4_regression_matches_the_pre_change_golden(step4_live):
-    """The parameterized step 4 reproduces its pre-change synthetic summary within the float bound; the golden is that
-    summary byte for byte, and the report rendered from the stored golden keeps its pin."""
     text = STEP4_GOLDEN.read_text(encoding="utf-8")
     assert hashlib.sha256(text.encode()).hexdigest() == STEP4_JSON_SHA256
     golden = json.loads(text)
@@ -645,16 +598,12 @@ def test_step4_regression_matches_the_pre_change_golden(step4_live):
 
 
 def test_step4_live_report_matches_the_pre_change_report(step4_live):
-    """The report rendered from the recomputed summary equals the pre-change live report (byte pin `c915eab5`) line
-    for line, up to one unit in the last printed place of a decimal number."""
     want = STEP4_REPORT.read_text(encoding="utf-8")
     assert hashlib.sha256(want.encode()).hexdigest() == STEP4_MD_SHA256
     assert _report_differences(s4.render_report({**step4_live, "unpriced": {}}), want) == []
 
 
 def test_step4_live_report_check_catches_an_order_change(step4_live):
-    """Reversing each run's segment order in the sleeve table keeps every number, so the summary comparison passes,
-    but the live report check fails; the comparator absorbs one unit in a last place and rejects two."""
     want = STEP4_REPORT.read_text(encoding="utf-8")
     reordered = json.loads(json.dumps(step4_live))
     for run in reordered["runs"].values():
@@ -679,8 +628,6 @@ def test_step4_live_report_check_catches_an_order_change(step4_live):
 
 
 def test_step4_regression_check_catches_a_one_line_change(monkeypatch):
-    """A one-line change to a step 4 cost constant fails the summary comparison (hundreds of leaves move), and a
-    single-leaf change of 1e-8 relative, above the float bound, is caught at its path."""
     golden = json.loads(STEP4_GOLDEN.read_text(encoding="utf-8"))
     monkeypatch.setitem(s4.SWITCH_BPS, "primary", 21)
     assert len(_differences(_step4_summary(), golden)) > 100
@@ -718,8 +665,6 @@ def test_comparison_months_mismatch_refuses(chain):
     assert s4b.COMPARISON_MONTHS == {"pre": ("2014-12", "2019-06", 55), "post": ("2022-05", "2025-12", 44)}
 
 
-# ---------------------------------------------------------------- coverage tilt, decision, fragility (15-18)
-
 def _rows(margins):
     keys = [(s, c, m) for s in s4.SEGMENTS for c in s4.CASES for m in ("max_drawdown", "sharpe")]
     return [{"segment": s, "cost_case": c, "metric": m, "margin": x, "holds": x is not None and x >= -1e-12}
@@ -736,7 +681,7 @@ def test_coverage_tilt(chain):
     label = s4b.coverage_tilt(_rows([0.1] * 8), _rows([0.1] * 7 + [-0.1]))
     assert label == {"coverage_tilted": True, "sign_changes": ["post:sensitivity:sharpe"]}
     run = chain["result"]["runs"]["primary"]
-    assert run["outcome"] == s4b.decide(run["conditions"])       # the outcome reads R0_6 conditions only
+    assert run["outcome"] == s4b.decide(run["conditions"])
 
 
 def test_decide_4b():
@@ -817,8 +762,6 @@ def test_identity_exposure_by_exit_class_and_reason():
     assert out["post"]["days"] == 10 and out["pooled"]["days"] == 60 and out["pooled"]["not_mapped"] == 10
 
 
-# ---------------------------------------------------------------- R11 (21) and trial pins (23)
-
 FORBIDDEN = (re.compile(r"\b[A-Z][A-Z0-9-]*\.US\b"), re.compile(r"/Users/|/private/|/home/|private_data|/tmp/"),
              re.compile(r"CIK\d|\b0\d{9}\b"), re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"))
 
@@ -831,7 +774,6 @@ def _scan(text: str, extra: tuple[str, ...] = ()) -> None:
 
 
 def _render_doc(chain) -> dict:
-    """The synthetic summary plus the run-level fields ``run`` adds (no snapshot accounting)."""
     return {**chain["doc"], "unpriced": {}, "identity_exposure": {},
             "costs": {"stock": s4.STOCK_COSTS, "switch_bps": s4.SWITCH_BPS}, "top_pct": s4.TOP_PCT,
             "sigma_rows": s4.SIGMA_ROWS, "git": {"commit": "synthetic", "tracked_changes": False},
@@ -868,7 +810,6 @@ def test_report_leads_with_the_decision_and_every_table_row_fits(chain):
 
 
 def test_report_states_method_costs_and_sample_causes(chain):
-    """GPT-S4BC-R1-A1 and OPUS-S4BC-A1 to A4: disclosures come from the document and the module constants."""
     from backtest.portfolio import _TIMING_CONTRACT
 
     report = s4b.render_report(_render_doc(chain))
@@ -884,7 +825,7 @@ def test_report_states_method_costs_and_sample_causes(chain):
         assert token in method, token
     header = report.split("## Decision Outcome")[0]
     assert s4b.VP2_STEP4B in header and "for step 4 only" not in header
-    assert "for step 4 only" in s4.VP2                     # the step 4 constant and outputs are unchanged
+    assert "for step 4 only" in s4.VP2
     missing = report.split("## SEC Missingness")[1].split("\n## ")[0]
     for token in ("row m_in - 1", "not dropped", "OPUS-S4BC-A1", "GP_AT_AF ranks", "no COGS key",
                   "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "ProfitLoss"):
@@ -894,7 +835,6 @@ def test_report_states_method_costs_and_sample_causes(chain):
 
 
 def test_committed_report_renders_from_the_committed_json():
-    """The committed report is ``render_report`` of the committed JSON, in the declared segment and run order."""
     md, doc = REPO_ROOT / s4b.REPORT_MD, REPO_ROOT / s4b.REPORT_JSON
     if not (md.is_file() and doc.is_file()):
         pytest.skip("step 4b outputs not present")

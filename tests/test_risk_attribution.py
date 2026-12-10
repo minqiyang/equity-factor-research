@@ -1,5 +1,3 @@
-"""Independent golden identities, timing counterexamples, and engine controls."""
-
 from dataclasses import fields, replace
 import json
 
@@ -211,7 +209,6 @@ def test_risk_covariance_golden_and_signed_euler():
     assert result.tracking_error == pytest.approx(np.sqrt(result.active_variance))
     zero = decompose_active_risk(x, p, p, covariance, specific)
     assert zero.active_variance == 0
-    # Correlated factors can supply a negative individual Euler contribution.
     signed = decompose_active_risk(pd.DataFrame(np.eye(2), columns=x.columns),
                                   pd.Series([1., -1.]), pd.Series([0., 0.]), covariance,
                                   pd.Series([0., 0.]))
@@ -410,7 +407,6 @@ def test_demo_attempts_and_reproducibility(tmp_path):
 def test_public_guard_counterexamples(reason, monkeypatch):
     model, returns, starts, weights, _, _ = fixture()
     if reason == 'axes':
-        # Duplicate assets with equal labels remain an ambiguous cross-section.
         for panel in model.exposures.panels.values():
             panel.columns = ['a'] * 8
         returns.columns = ['a'] * 8
@@ -581,7 +577,6 @@ def test_variance_roundoff_boundary(roundoff, specific):
     assert result.annualized_tracking_error == result.tracking_error * np.sqrt(252)
     assert result.factor_contributions.iloc[0] == roundoff
     assert result.specific_contributions.iloc[0] == specific
-    # Summary clamping preserves the raw signed terms within the declared tolerance.
     np.testing.assert_allclose(result.factor_contributions.sum(), result.factor_variance,
                                rtol=0, atol=1e-14)
     np.testing.assert_allclose(result.factor_contributions.sum() + result.specific_contributions.sum(),

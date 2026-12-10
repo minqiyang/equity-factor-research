@@ -1,19 +1,3 @@
-"""Synthetic three-factor backtest demo.
-
-This command is the M3-01 exploratory slice. It reuses Demo v0 synthetic
-price dates and assets, the existing factor generator and 0.50 / 0.30 / 0.20
-weights, existing winsorize/z-score/combine helpers, and the existing
-long-only backtester. ``python -m research.demo_v0`` remains the official
-Demo v0 command. ``python -m research.synthetic_multifactor_workflow_demo``
-remains the feature-only workflow.
-
-The three synthetic panels are artificial quality, reversal, and momentum
-fixtures. They are distinct from Demo v0 12-1 momentum and from fundamentals.
-
-Results are synthetic diagnostics only. They are not a profitability claim,
-private-data run, or brokerage/order capability.
-"""
-
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, is_dataclass
@@ -104,8 +88,6 @@ SYNTHETIC_ONLY_CAVEATS = (
 
 @dataclass(frozen=True)
 class SyntheticMultifactorBacktestConfig:
-    """Frozen configuration for the synthetic three-factor backtest demo."""
-
     price_seed: int = 20260521
     factor_seed: int = 20260528
     asset_count: int = 20
@@ -130,8 +112,6 @@ FROZEN_CONFIG = SyntheticMultifactorBacktestConfig()
 
 @dataclass(frozen=True)
 class SyntheticMultifactorBacktestDemoResult:
-    """Outputs from one synthetic three-factor backtest demo run."""
-
     prices: pd.DataFrame
     raw_factors: dict[str, pd.DataFrame]
     winsorized_factors: dict[str, pd.DataFrame]
@@ -142,8 +122,6 @@ class SyntheticMultifactorBacktestDemoResult:
 
 
 def load_attempt_records(log_path: Path) -> list[dict[str, Any]]:
-    """Load All-Attempt Case Logging records in append order."""
-
     log_path = Path(log_path)
     if not log_path.is_file():
         return []
@@ -177,8 +155,6 @@ def append_attempt_record(
     *,
     attempt_id: int | None = None,
 ) -> dict[str, Any]:
-    """Append one All-Attempt record and return the stored payload."""
-
     log_path = Path(log_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     existing = load_attempt_records(log_path)
@@ -214,8 +190,6 @@ def run_synthetic_multifactor_backtest_demo(
     event_table: pd.DataFrame | None = None,
     comparison_request: DividendComparisonRequest | None = None,
 ) -> SyntheticMultifactorBacktestDemoResult:
-    """Run the synthetic three-factor backtest demo and record the attempt."""
-
     if comparison_request is not None:
         require_distinct_outputs(report_path, attempt_log_path)
     start_record = _begin_attempt(
@@ -312,8 +286,6 @@ def write_comparison_report(
     result: SyntheticMultifactorBacktestDemoResult,
     event_table: pd.DataFrame | None = None,
 ) -> None:
-    """Write the human-readable synthetic three-factor comparison report."""
-
     report_path = Path(report_path)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     metrics = result.backtest_result.metrics
@@ -425,8 +397,6 @@ Use `{COMMAND_NAME}` as the M3-01 exploratory synthetic three-factor backtest. K
 
 
 def main() -> None:
-    """Run the frozen synthetic three-factor backtest demo."""
-
     run_synthetic_multifactor_backtest_demo()
 
 
@@ -644,8 +614,6 @@ def _begin_attempt(
     config: SyntheticMultifactorBacktestConfig,
     report_path: Path,
 ) -> dict[str, Any]:
-    """Persist the attempt-start record before computation or report replacement."""
-
     try:
         return append_attempt_record(
             attempt_log_path,
@@ -664,8 +632,6 @@ def _record_attempt_outcome(
     attempt_id: int,
     record: dict[str, Any],
 ) -> None:
-    """Append a terminal outcome. Preserve the original exception if logging fails."""
-
     try:
         append_attempt_record(log_path, record, attempt_id=attempt_id)
     except Exception:

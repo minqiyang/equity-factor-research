@@ -82,11 +82,6 @@ CODE_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 class RetrievalTransportError(Exception):
-    """A sanitized transport failure; no attribute or arg holds the token.
-
-    The original ``urllib`` exception is dropped, never chained.
-    """
-
     def __init__(
         self,
         status: int | None,
@@ -144,12 +139,6 @@ def _request(
     timeout: float,
     transport: Callable[[str], bytes] | None = None,
 ) -> bytes:
-    """Append the token, perform the call, and sanitize every transport failure.
-
-    ``transport`` is the injected seam for offline tests; it receives the full
-    URL and returns the body bytes or raises a ``urllib`` exception.
-    """
-
     separator = "&" if "?" in url_without_token else "?"
     url = f"{url_without_token}{separator}api_token={urllib.parse.quote(token, safe='')}"
     status: int | None = None
@@ -169,7 +158,6 @@ def _request(
     except (urllib.error.URLError, OSError, TimeoutError) as exc:
         reason = f"{type(exc).__name__} {exc}"
     except Exception as exc:
-        # http.client.IncompleteRead, InvalidURL, and other non-OSError failures.
         reason = f"{type(exc).__name__} {exc}"
     # Raised outside the handlers so the original exception is never chained.
     outcome = _outcome_for_status(status)
@@ -185,9 +173,6 @@ def _public_url(path: str, params: dict[str, str | None]) -> str:
 
 @dataclass
 class Session:
-    """Per-invocation state. The token never becomes a field: ``request`` and
-    ``contains_token`` are closures that ``main`` builds over it (plan 1.3)."""
-
     args: argparse.Namespace
     snapshot_dir: Path
     request: Callable[[str, float], bytes]
@@ -206,9 +191,6 @@ class Session:
 
     def today(self) -> str:
         return self.now().date().isoformat()
-
-
-# ---------------------------------------------------------------- storage
 
 
 def _write_atomic(path: Path, payload: bytes) -> None:
@@ -315,9 +297,6 @@ def _files_verify(session: Session, records: dict[str, dict[str, Any]]) -> bool:
     return True
 
 
-# ---------------------------------------------------------------- transport
-
-
 def _fetch(
     session: Session,
     path: str,
@@ -326,12 +305,6 @@ def _fetch(
     table: str,
     code: str,
 ) -> tuple[str, bytes]:
-    """Return ``(outcome, body)`` with outcome ``ok``, ``missing_symbol``, or ``provider_error``.
-
-    Credential, entitlement, rate-limit exhaustion, and budget stop the
-    invocation with a typed ``SnapshotRefusal``.
-    """
-
     args = session.args
     url = _public_url(path, params)
     rate_limit_attempts = 0
@@ -375,12 +348,7 @@ def _throttle(session: Session) -> None:
     session.last_request_at = time.monotonic()
 
 
-# ---------------------------------------------------------------- parsing
-
-
 def _parse_dated_rows(body: bytes) -> tuple[list[dict[str, Any]], list[date]] | str:
-    """Return rows and dates, or the typed failure (plan 1.3 steps 2 and 3)."""
-
     try:
         payload = json.loads(body)
     except ValueError:
@@ -482,8 +450,6 @@ def _unverified_split(
     calendar_rows: dict[pd.Timestamp, int],
     split_rows: list[int],
 ) -> bool:
-    """Run-local scale check over consecutive on-calendar bars (plan 1.3 step 5)."""
-
     scale = (panel["close"] / panel["adjusted_close"]).to_numpy()
     on_calendar = [
         (calendar_rows[day], scale[index])
@@ -498,9 +464,6 @@ def _unverified_split(
         ):
             return True
     return False
-
-
-# ---------------------------------------------------------------- statuses
 
 
 def _is_terminal(status: str | None) -> bool:
@@ -564,8 +527,6 @@ def _request_window(session: Session) -> dict[str, str | None]:
 
 
 def _window_covers(outer: dict[str, str | None] | None, inner: dict[str, str | None]) -> bool:
-    """True when the ``outer`` window (the calendar's) contains ``inner``; ``--from`` is always set."""
-
     if outer is None or str(outer["from"]) > str(inner["from"]):
         return False
     return outer["to"] is None or (inner["to"] is not None and inner["to"] <= outer["to"])
@@ -590,9 +551,6 @@ def _set_entry(session: Session, table: str, code: str, entry: dict[str, Any]) -
     if previous_status != entry["status"]:
         _log(session, {"table": table, "code": code, "status_change": {"from": previous_status, "to": entry["status"]}})
     _commit(session)
-
-
-# ---------------------------------------------------------------- tables
 
 
 def _retrieve_table(
@@ -718,7 +676,6 @@ def _discovery_split_rows(
     calendar_rows: dict[pd.Timestamp, int],
     partition: str = "discovery",
 ) -> list[int]:
-    """Calendar rows of the split rows in one discovery partition; the scale check of that partition reads them."""
     if basis != "discovery_split_table":
         return []
     record = session.manifest["entries"][f"splits/{code}"]["authorized_files"][partition]
@@ -739,8 +696,6 @@ def _membership_codes(session: Session) -> list[str]:
 
 
 def _request_list(session: Session) -> list[str]:
-    """Every ever-member code, the benchmark, and every recorded curated code."""
-
     codes = _membership_codes(session)
     for code in [session.args.benchmark, *session.manifest["requested_codes"]]:
         if code not in codes:
@@ -755,8 +710,6 @@ def _valid_code(code: str) -> bool:
 
 
 def _record_invalid_code(session: Session, table: str, code: str) -> None:
-    """A vendor code that fails ``CODE_PATTERN`` is a counted terminal status; no request, no file."""
-
     entry: dict[str, Any] = {
         "status": "unavailable:invalid_code",
         "partition_statuses": {},
@@ -771,8 +724,6 @@ def _record_invalid_code(session: Session, table: str, code: str) -> None:
 
 
 def _read_code_file(path: str) -> list[str]:
-    """Curated codes; any line failing ``CODE_PATTERN`` refuses the whole file."""
-
     codes: list[str] = []
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         code = line.strip()
@@ -791,12 +742,6 @@ def _record_requested(session: Session, codes: list[str]) -> None:
 
 
 def _declare_partition_rule(session: Session, window: PartitionWindow) -> None:
-    """Record rule v2 in the manifest before the first partition step; a rule v1 manifest stays untouched.
-
-    A manifest whose declaration disagrees with the seal, or whose entries were
-    already partitioned under rule v1, refuses ``partition_rule_mismatch``.
-    """
-
     snapshot = session.manifest["snapshot"]
     declared = declared_partition_rule(session.manifest)
     if declared == window.rule:
@@ -843,9 +788,6 @@ def _run_table(session: Session, table: str, codes_file: str | None, refresh: bo
         if refresh or _is_open(session, table, code):
             _retrieve_table(session, table, code, window, calendar_rows)
     _commit(session)
-
-
-# ---------------------------------------------------------------- commands
 
 
 def _refuse_existing(session: Session, *keys: str) -> None:
@@ -1112,8 +1054,6 @@ def _token_closures(
     token: str | None,
     transport: Callable[[str], bytes] | None,
 ) -> tuple[Callable[[str, float], bytes], Callable[[bytes], bool]]:
-    """Bind the token into the request and leak-scan callables only."""
-
     needles = [form.encode("utf-8") for form in _redaction_forms(token)]
 
     def request(url_without_token: str, timeout: float) -> bytes:

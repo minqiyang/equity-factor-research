@@ -27,8 +27,6 @@ from data.csv_loader import (
 
 @dataclass(frozen=True)
 class ValidatedConstituentIntervals:
-    """Validated point-in-time constituent intervals plus audit metadata."""
-
     data: pd.DataFrame
     summary: CSVValidationSummary
 
@@ -41,25 +39,6 @@ def load_constituent_intervals_csv(
     end_date_column: str = "end_date",
     permanent_id_column: str = "permanent_id",
 ) -> ValidatedConstituentIntervals:
-    """Load and validate point-in-time constituent membership intervals from a local CSV.
-
-    The CSV must contain symbol, start_date, and end_date columns.
-    Repeated ticker episodes require permanent_id on every record. When provided,
-    permanent IDs become membership-mask asset columns and must match price IDs.
-    end_date may be empty / NaN to indicate an ongoing/active membership.
-    Intervals for the same symbol must not overlap. Start date must be less than
-    or equal to end date.
-
-    Args:
-        csv_path: Path to local CSV file.
-        symbol_column: Name of symbol/identifier column.
-        start_date_column: Name of effective entry date column.
-        end_date_column: Name of effective exit date column (empty for active).
-
-    Returns:
-        ValidatedConstituentIntervals holding validated records and summary metadata.
-    """
-
     path = _validate_local_csv_path(csv_path)
     raw = _read_local_csv(path)
     _require_columns(
@@ -80,7 +59,6 @@ def load_constituent_intervals_csv(
     symbols = _parse_symbols(raw[symbol_column], field_name=symbol_column)
     start_dates = _parse_dates(raw[start_date_column], field_name=start_date_column)
 
-    # End dates can be null/empty for currently active constituents
     end_raw = raw[end_date_column].astype(str).str.strip()
     is_open_ended = end_raw.isin({"", "na", "n/a", "nan", "null", "none"}) | raw[end_date_column].isna()
 
@@ -94,7 +72,6 @@ def load_constituent_intervals_csv(
                 raise ValueError(f"unparseable date in {end_date_column!r}: {val!r}")
             end_dates_list.append(pd.Timestamp(parsed).normalize())
 
-    # Build validated DataFrame
     df = pd.DataFrame(
         {
             "symbol": symbols,
@@ -106,7 +83,6 @@ def load_constituent_intervals_csv(
     if permanent_id_column in raw:
         df["permanent_id"] = _parse_symbols(raw[permanent_id_column], field_name=permanent_id_column)
     if pit_csv:
-        # The optional PIT interface checks raw timestamps at full precision.
         df["start_date"] = _source_close_column(raw[start_date_column], field=start_date_column)
         df["end_date"] = _source_close_column(
             raw[end_date_column].mask(is_open_ended), field=end_date_column, allow_missing=True,
@@ -117,7 +93,6 @@ def load_constituent_intervals_csv(
                 raw[column], field=column, allow_missing=column == "end_known_at",
             )
 
-    # Validate each interval: start_date <= end_date
     for _, row in df.iterrows():
         if pd.notna(row["end_date"]) and row["start_date"] > row["end_date"]:
             raise ValueError(
@@ -125,11 +100,9 @@ def load_constituent_intervals_csv(
                 f"after end_date ({row['end_date']})"
             )
 
-    # Validate interval overlap separately from permanent identity.
     _validate_no_overlapping_intervals(df)
     _membership_identity_column(df)
 
-    # Sort deterministically
     df = df.sort_values(by=["symbol", "start_date"]).reset_index(drop=True)
 
     summary = CSVValidationSummary(
@@ -202,7 +175,6 @@ def build_membership_mask(
             raise ValueError("PIT-005: assets must use permanent IDs for identity-backed intervals")
     mask = pd.DataFrame(False, index=dates, columns=target_assets, dtype=bool)
 
-    # Group intervals by symbol
     grouped = table.groupby(identity_column)
     for symbol in target_assets:
         if symbol not in grouped.groups:
@@ -225,7 +197,6 @@ def build_membership_mask(
 def _source_close_column(
     values: pd.Series, *, field: str, allow_missing: bool = False,
 ) -> pd.Series:
-    """Parse declared daily close labels while preserving availability precision."""
     parsed = []
     for value in values:
         if pd.isna(value) or (isinstance(value, str) and not value.strip()):
@@ -309,8 +280,6 @@ def build_pit_membership_mask(
 
 
 def _validate_no_overlapping_intervals(df: pd.DataFrame) -> None:
-    """Ensure no symbol has overlapping membership intervals."""
-
     for symbol, group in df.groupby("symbol"):
         sorted_intervals = group.sort_values(by="start_date")
         prev_end: pd.Timestamp | None = None
@@ -327,12 +296,10 @@ def _validate_no_overlapping_intervals(df: pd.DataFrame) -> None:
 
 
 def _membership_identity_column(table: pd.DataFrame) -> str:
-    """Require identity evidence at both CSV and direct-frame mask boundaries."""
     if "permanent_id" in table:
         ids = table["permanent_id"]
         if ids.isna().any() or ids.astype(str).str.strip().eq("").any():
             raise ValueError("PIT-005: permanent_id must be present for every interval")
-        # An identity can reenter under the same ticker or an updated alias.
         _validate_no_overlapping_intervals(table.assign(symbol=ids))
         return "permanent_id"
     if table["symbol"].duplicated().any():

@@ -1,5 +1,3 @@
-"""Capacity evidence parity, declared-grid retention, and interruption durability."""
-
 import json
 
 import numpy as np

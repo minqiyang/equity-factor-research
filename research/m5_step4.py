@@ -91,7 +91,7 @@ SEGMENT_DATES = {
 SEGMENTS = ("pre", "post")
 HALF_KEY = {"pre": "first_half", "post": "second_half"}
 
-SLEEVES = {  # signal -> (matched JKP characteristic, JKP theme)
+SLEEVES = {
     "MOM_12_1": ("ret_12_1", "Momentum"),
     "HIGH_52W": ("prc_highprc_252d", "Momentum"),
     "REV_1M": ("ret_1_0", "Short-Term Reversal"),
@@ -125,8 +125,6 @@ VP2 = ("Premise VP-2 (the vendor's adjusted close applies each declared distribu
 def refuse(reason: str, detail: str = "") -> runner.RunnerStop:
     return runner.RunnerStop(reason, detail)
 
-
-# Snapshot binding and loading ------------------------------------------------------------
 
 def bind_step4(snapshot_dir: Path, pins: dict[str, str] = SNAPSHOT_PINS, snapshot_id: str = SNAPSHOT_ID,
                discovery_inputs: str = DISCOVERY_INPUTS_SHA256, declared: dict[str, str] = DECLARED,
@@ -193,8 +191,6 @@ def verify_pins_unchanged(snapshot_dir: Path, pins: dict[str, str] = SNAPSHOT_PI
             raise refuse("snapshot_changed_during_run", relative)
 
 
-# Segment preparation -------------------------------------------------------------------
-
 @dataclass
 class SegmentInputs:
     """One segment's prepared inputs on its own calendar (positions are segment-calendar rows)."""
@@ -209,7 +205,7 @@ class SegmentInputs:
     intervals: pd.DataFrame
     schedule: SupportSchedule
     residual: tuple[tuple[str, int, int], ...]
-    split_close: pd.DataFrame | None = None   # research close (split-only) and cumulative split factor, for step 4b
+    split_close: pd.DataFrame | None = None
     split_factor: pd.DataFrame | None = None
 
     @property
@@ -282,8 +278,6 @@ def run_books(seg: SegmentInputs, terminal_return: float,
                          top_pct=1.0, missing_price_policy=HALT_POLICY)
     return {"sleeves": sleeves, "ew": ew, "events": events}
 
-
-# Monthly series, sigma, and the class layer ------------------------------------------
 
 def month_labels(seg: SegmentInputs) -> pd.Series:
     """Calendar-month label of each book row after the anchor; the first reset row joins the first sleeve month.
@@ -435,8 +429,6 @@ def class_returns(monthly: pd.DataFrame, sigma: pd.DataFrame, months: pd.PeriodI
     return pd.DataFrame(values)
 
 
-# Decision predicates ------------------------------------------------------------------
-
 def conditions(candidate: dict[str, dict[str, dict]], comparator: dict[str, dict[str, dict]]) -> list[dict]:
     """The 8 step 2 conditions through ``closure_conditions``: segments as halves, cost cases as 20 and 50 bp."""
 
@@ -504,8 +496,6 @@ def correlation(a: pd.Series, b: pd.Series) -> float | None:
     return float(np.corrcoef(a.to_numpy(dtype=float), b.to_numpy(dtype=float))[0, 1])
 
 
-# Affected events ------------------------------------------------------------------------
-
 def held_events(result: Any) -> list[dict[str, Any]]:
     return [{"pid": r["permanent_id"], "date": pd.Timestamp(r["effective_date"]), "weight": float(r["incoming_weight"])}
             for r in result.terminal_event_log if float(r["incoming_weight"]) > 0]
@@ -557,8 +547,6 @@ def rule_event_summary(sleeve_events: dict[str, list[dict[str, Any]]], equity: d
             "weight_max": float(max(values, default=0.0)),
             "seal_gap_events": int(sum(seal)), "seal_gap_weight_sum": float(sum(v for v, s in zip(values, seal) if s))}
 
-
-# Unpriced member-day accounting ------------------------------------------------------------
 
 UNRESOLVED_REASONS = (("ambiguous_reuse", "identity_refusal"), ("no_containing_episode:no_vendor_bars", "no_vendor_bars"),
                       ("no_containing_episode:no_bars_in_interval", "no_bars_in_interval"),
@@ -708,8 +696,6 @@ def halt_counts(result: Any, seg: SegmentInputs, lookup: dict | None) -> dict[st
             "by_exit_class": dict(sorted(by_class.items()))}
 
 
-# Public inputs --------------------------------------------------------------------------
-
 @dataclass
 class PublicInputs:
     rf: pd.Series
@@ -765,8 +751,6 @@ def load_public(repo_root: Path, sleeves: dict[str, tuple[str, str]] = SLEEVES,
                         multipliers=built["r2"]["multipliers"], class_values=built["class_values"][list(themes)],
                         jkp=jkp, nets=nets, last_month=data.last, manifest=entries)
 
-
-# Evaluation ------------------------------------------------------------------------------
 
 def excess(net: pd.Series, reference: pd.Series) -> dict[str, float]:
     ref = reference.reindex(net.index)
@@ -885,7 +869,6 @@ def describe(segments: dict[str, SegmentInputs], seg_out: dict[str, Any], public
         out["events"][sid] = ev
         out["halts"][sid] = {f"{signal_id}|{case}": halt_counts(s["books"]["sleeves"][(signal_id, case)], seg, lookup)
                              for signal_id in FAMILY_A_IDS for case in CASES}
-        # Transmission, primary case, sleeve months through the public last month.
         t_months = months[months <= public.last_month]
         active = s["monthly"]["primary"].loc[t_months].sub(s["ew"].loc[t_months], axis=0)
         out["transmission"][sid] = {signal_id: _transmission(active[signal_id],
@@ -936,8 +919,6 @@ def evaluate(segments: dict[str, SegmentInputs], public: PublicInputs, seal_gap_
         stat["family_p"], stat["by_qvalue"] = float(pvalues[test_id]), float(qvalues[test_id])
     return {"runs": runs, "s4_tests": tests, "fragility": fragility(primary, runs["last_close"])}
 
-
-# Output ---------------------------------------------------------------------------------
 
 def _clean(value: Any) -> Any:
     if isinstance(value, dict):
@@ -1169,8 +1150,6 @@ def render_report(doc: dict[str, Any]) -> str:
               "- All six source papers predate 2014, so every month is post-publication.", ""]
     return "\n".join(lines) + "\n"
 
-
-# Run -------------------------------------------------------------------------------------
 
 def snapshot_accounting(bound: dict[str, Any]) -> tuple[dict[str, Any], dict, set[str]]:
     """Unpriced accounting inputs from the pinned snapshot files (aggregated before output)."""

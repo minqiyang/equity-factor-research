@@ -1,12 +1,3 @@
-"""A populated rule v2 snapshot for the M4.8 Stage B integration oracles (seams I-1..I-4).
-
-Stage A's harness (``tests/m4_8_snapshot_support.py``) retrieves twelve random-walk
-members, one cash-deal disappearance on the pre side, and ``SPY.US`` into a rule
-v2 snapshot with the carried seal; the terminal tooling, the v3 support
-writer, census v3, and a registration v3 document follow from it. No test
-opens a network connection or reads private data.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -37,14 +28,12 @@ def _walk(seed: int) -> np.ndarray:
 
 
 def build(tmp_path: Path, monkeypatch, name: str = "INT") -> Path:
-    """Retrieve, build, template, curate, validate, and project a rule v2 snapshot."""
     snap = retrieve(tmp_path, monkeypatch, name)
     curate_and_validate(snap)
     return snap
 
 
 def retrieve(tmp_path: Path, monkeypatch, name: str = "INT") -> Path:
-    """Retrieve and build the rule v2 snapshot (Stage A)."""
     codes = {f"{code}.US": bars2(ALL_ROWS, close=lambda r, p=_walk(k): float(p[r]),
                                  volume=lambda r, k=k: 1e5 * (1 + (r * 7 + k) % 5))
              for k, code in enumerate(CODES)}
@@ -55,7 +44,6 @@ def retrieve(tmp_path: Path, monkeypatch, name: str = "INT") -> Path:
 
 
 def curate_and_validate(snap: Path) -> None:
-    """Write the template, curate the cash deal under schema v3, validate, and project."""
     cash = _walk(99)
     template = write_template(snap)
     rows = []
@@ -76,7 +64,6 @@ def curate_and_validate(snap: Path) -> None:
 
 
 def census(snap: Path, reports: Path) -> tuple[dict, dict]:
-    """Stage C membership census (writes the discrepancy file), the v3 support file, and census v3."""
     run_membership_census(snap, snap / "membership", reports_dir=reports)
     support = write_support_files(snap)
     logs = {sid: record["panel_sides_opened"] for sid, record in support["segments"].items()}

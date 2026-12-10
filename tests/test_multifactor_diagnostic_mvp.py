@@ -1500,7 +1500,6 @@ def test_portfolio_weighting_comparisons_produce_expected_records(
     for factor_id in WEIGHTING_COMPARISON_FACTORS:
         factor_records = [r for r in comparisons if r["factor_id"] == factor_id]
         assert len(factor_records) == 4
-        # Check turnover reduction under lambda=0.5 compared to lambda=0.0
         eq_0 = next(r for r in factor_records if r["scheme"] == "Equal (λ=0.0)")
         eq_5 = next(r for r in factor_records if r["scheme"] == "Equal (λ=0.5)")
         assert eq_5["lo_turnover"] <= eq_0["lo_turnover"] + 1e-12

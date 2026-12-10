@@ -1,11 +1,3 @@
-"""M4.8 Stage B support and terminal oracles: T-LAB, T-CAUSAL-4, T-CAUSAL-6, T-RES-1..5, T-TERM3-1..10.
-
-The support oracles run on small synthetic panels. The terminal oracles build
-a rule v1 fixture snapshot with the M4.7 harness and validate it under schema
-v3 with synthetic discovery segments on that calendar (one discovery side, so
-reads carry no side). No test opens a network connection or reads private data.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -48,8 +40,6 @@ from test_m4_7_terminal_evidence import ACQ_CLOSES, DEALS, curate, deal_rows, ta
 
 @dataclass(frozen=True)
 class Segment:
-    """A synthetic ``discovery_segments`` record (the Stage A interface, plan 7)."""
-
     segment_id: str
     side: str | None
     anchor_row: int
@@ -86,15 +76,12 @@ def schedule_of(prices, events=None, d0=None):
     return causal_support_schedule(prices.index, bars, mask, int(RESETS[1]) if d0 is None else d0), bars
 
 
-# ---------------------------------------------------------------- T-LAB-1..3
-
-
 def test_t_lab_typed_missing_labels_drop_the_pair_and_count_without_a_stop():
     prices = walk(6, 1)
     r, h = int(RESETS[2]), int(RESETS[3])
-    prices.iloc[r, 0] = np.nan                    # no bar at the execution row
-    prices.iloc[h, 1] = np.nan                    # no bar at the horizon, a later bar exists
-    prices.iloc[h - 3:, 2] = np.nan               # disappears inside (r, h]: reachable only under Branch R
+    prices.iloc[r, 0] = np.nan
+    prices.iloc[h, 1] = np.nan
+    prices.iloc[h - 3:, 2] = np.nan
     schedule, _ = schedule_of(prices)
     labels, records = reset_to_reset_labels(prices, schedule.s_mask, schedule.reset_rows, (r,), None, typed=True)
     row = records.loc[DATES[r]]
@@ -103,10 +90,7 @@ def test_t_lab_typed_missing_labels_drop_the_pair_and_count_without_a_stop():
     assert row["eligible_count"] == 6
     carried, carried_records = reset_to_reset_labels(prices, schedule.s_mask, schedule.reset_rows, (r,), None)
     assert set(carried_records.columns) >= {"missing_execution_bar", "missing_horizon_end_bar"}
-    assert MISSING_EXECUTION_HALT not in carried_records.columns  # registration v2 records keep their shape
-
-
-# ---------------------------------------------------------------- T-CAUSAL-4
+    assert MISSING_EXECUTION_HALT not in carried_records.columns
 
 
 def test_t_causal_4_signal_eligibility_and_label_dependence():
@@ -131,14 +115,13 @@ def test_t_causal_4_signal_eligibility_and_label_dependence():
 
     base = label(prices)
     outside = prices.copy()
-    outside.iloc[:r] *= 1.1   # rows before r: the label reads only [r, h]
+    outside.iloc[:r] *= 1.1
     outside.iloc[h + 1:] *= 0.9
     assert label(outside).equals(base)
     for row in (r, h):
         moved = prices.copy()
         moved.iloc[row, 0] *= 1.05
         assert label(moved)["A00"] != base["A00"]
-    # an evidenced cash label: editing the reference close and reprojecting rho leaves the label unchanged
     settle, cash = r + 6, 60.0
     evidenced = prices.copy()
     evidenced.iloc[settle:, 1] = np.nan
@@ -154,27 +137,23 @@ def test_t_causal_4_signal_eligibility_and_label_dependence():
     reference_moved.iloc[settle - 1, 1] *= 1.2
     assert label(reference_moved, cash_event(reference_moved))["A01"] == pytest.approx(first, rel=1e-12)
     assert first == pytest.approx(cash / prices.iloc[r, 1] - 1.0, rel=1e-12)
-    assert label(evidenced, cash_event(evidenced))["A01"] == first  # the event precedes h; edits at h are unseen
+    assert label(evidenced, cash_event(evidenced))["A01"] == first
     stock_rho = {close: 0.5 * close / evidenced.iloc[settle - 1, 1] - 1.0 for close in (100.0, 110.0)}
     stock_labels = set()
     for value in stock_rho.values():
         event = cash_event(evidenced).assign(terminal_return=value)
         stock_labels.add(label(evidenced, event)["A01"])
-    assert len(stock_labels) == 2  # a stock label changes with the acquirer close at its valuation row
-
-
-# ---------------------------------------------------------------- T-RES-1..5 and the -100 percent case
+    assert len(stock_labels) == 2
 
 
 def test_t_res_1_2_residual_membership_over_p_r():
     prices = walk(6, 4)
     stop = int(RESETS[2]) + 4
-    prices.iloc[stop:, 0] = np.nan  # A00 eligible, bars stop inside a window: residual
-    prices.iloc[: int(RESETS[3]), 5] = np.nan  # A05 lists later; never eligible before its bars
+    prices.iloc[stop:, 0] = np.nan
+    prices.iloc[: int(RESETS[3]), 5] = np.nan
     schedule, bars = schedule_of(prices)
     residual = residual_disappearances(schedule, bars, set(), {"A00": stop})
     assert residual == (("A00", stop, int(RESETS[2])),)
-    # T-RES-2: a candidate never in any P_r stays out
     never = walk(6, 5)
     never.iloc[: int(RESETS[1]) - 2, 3] = np.nan
     never.iloc[int(RESETS[1]) - 2:, 3] = np.nan
@@ -185,7 +164,7 @@ def test_t_res_1_2_residual_membership_over_p_r():
 def test_t_res_4_p_r_carries_a_locked_asset_that_lost_eligibility():
     prices = walk(6, 6)
     r2 = int(RESETS[2])
-    prices.iloc[r2:r2 + 3, 1] = np.nan                     # no close at r2: locked if held, so carried in P_r2
+    prices.iloc[r2:r2 + 3, 1] = np.nan
     table = members(list(prices.columns)).assign(end_date=DATES[r2 - 5], end_known_at=DATES[r2 - 5])
     table.loc[table["permanent_id"] != "A01", ["end_date", "end_known_at"]] = pd.NaT
     mask = resolve_pit_universe_mask(table, None, DATES, list(prices.columns))
@@ -193,7 +172,7 @@ def test_t_res_4_p_r_carries_a_locked_asset_that_lost_eligibility():
     held = potentially_held(schedule, prices.notna())
     column = list(prices.columns).index("A01")
     assert not schedule.s_mask.iloc[r2 - 1, column] and held[r2][column]
-    prices.iloc[r2 + 6:, 1] = np.nan                       # the carried lock resumes, then disappears inside the window
+    prices.iloc[r2 + 6:, 1] = np.nan
     schedule = causal_support_schedule(DATES, prices.notna(), mask, int(RESETS[1]))
     assert residual_disappearances(schedule, prices.notna(), set(), {}) == (("A01", r2 + 6, r2),)
 
@@ -237,9 +216,6 @@ def test_t_res_3_minus_100pct_bound_case():
     before = _long_only(lost, signals, end=DATES[stop - 1])
     assert bound.returns.loc[:DATES[stop - 1]].equals(before.returns)
     assert bound.terminal_event_log[0]["terminal_return"] == -1.0
-
-
-# ---------------------------------------------------------------- T-TERM3 (schema v3 two-pass validation)
 
 
 N = len(CAL)
@@ -302,7 +278,6 @@ def test_t_term3_2_3_scope_classes():
 
 def test_t_term3_2_3_pre_segment_events_validate_and_the_complement_needs_no_terms(deal_snapshot):
     rows_ = deal_rows()
-    # CSH settles at I_H + 301, between the two synthetic segments: outside, blank terms allowed
     blank = {**rows_[0], **dict.fromkeys(("event_kind", "consideration_type", "announcement_date", "completion_date",
                                           "cash_per_share", "cash_currency", "source_evidence"), "")}
     write_v3(deal_snapshot, [v3(blank, terms="", timing="", accession="")] + [v3(r) for r in rows_[1:]])
@@ -453,9 +428,6 @@ def test_signal_eligibility_is_the_causal_evaluation_mask():
     assert included[-1] == int(RESETS[-2]) and unmeasured == {"ic_month_horizon_unmeasured": (int(RESETS[-1]),)}
 
 
-# ---------------------------------------------------------------- M48B-A1-M01: dates after the last calendar row
-
-
 BEYOND = "2007-06-29"  # the fixture calendar ends 2006-12-29
 CAL_RESETS = scheduled_reset_rows(CAL)
 
@@ -464,7 +436,7 @@ def _tail_snapshot(tmp_path, monkeypatch, last):
     return terminal_snapshot(tmp_path, monkeypatch, f"tail{N - last}", {"TAIL": target(last, 20.0)})
 
 
-@pytest.mark.parametrize("last", [N - 4, N - 3, N - 2])  # settlement in each of the last three rows
+@pytest.mark.parametrize("last", [N - 4, N - 3, N - 2])
 def test_m01_a_payment_after_the_calendar_is_a_timing_failure_with_claim_demand(tmp_path, monkeypatch, last):
     snap = _tail_snapshot(tmp_path, monkeypatch, last)
     write_v3(snap, [v3(curate("TAIL", last, "cash", cash=30), timing="delayed_evidenced", payment_date=BEYOND,

@@ -1,13 +1,3 @@
-"""Synthetic two-segment inputs for the Milestone 5 step 4 tests.
-
-A business-day calendar from 2010 to early December 2016 holds a one-year seal
-in 2013. Each ``SegmentRun`` carries only its side's rows, as the step 4 loader
-delivers them. Thirty random-walk members and ``SPY.US#E1`` fill the panels;
-one pre-side member has a strong low-volatility uptrend and stops trading
-mid-segment, so it is a residual held stop. The public inputs are synthetic
-monthly series. No test opens a network connection or reads private data.
-"""
-
 from __future__ import annotations
 
 import numpy as np

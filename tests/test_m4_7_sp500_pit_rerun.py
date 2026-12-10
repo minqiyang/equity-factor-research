@@ -1,12 +1,3 @@
-"""M4.7 runner oracles under registration v2: T-TERM-7 (runner part), T-SUP-4..7, 9, 10, T-REG-1, 2, 4b, 6, 8..13.
-
-The module fixture runs the committed fixture universe
-(``tests/fixtures/m4_7/runner_scenario.py``) through the merged a-1 and a-2
-stages and then through the runner once, recording every engine call. The
-remaining oracles use small golden fixtures. No test opens a network
-connection or reads private data.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -51,12 +42,7 @@ TYPED_RETURN_TEST = {"ok", "zero_variance", "insufficient_observations", "nonfin
                      "undefined_variance", "undefined_statistic"}
 
 
-# ---------------------------------------------------------------- module fixture: one full run
-
-
 def _record_engine_calls(patch: pytest.MonkeyPatch, calls: list[dict]) -> None:
-    """Wrap both engines in the runner module; each call's inputs and boundary holdings are recorded."""
-
     def wrap(kind, engine):
         def call(prices, signals, **kwargs):
             result = engine(prices, signals, **kwargs)
@@ -79,7 +65,6 @@ def _record_engine_calls(patch: pytest.MonkeyPatch, calls: list[dict]) -> None:
 
 @pytest.fixture(scope="module")
 def pipeline(tmp_path_factory):
-    """The fixture universe retrieved, built, curated, and censused, with its registration."""
     base = tmp_path_factory.mktemp("runner")
     with pytest.MonkeyPatch.context() as patch:
         result = scenario.run_pipeline(base, patch)
@@ -91,7 +76,6 @@ def pipeline(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def e2e(pipeline):
-    """One full rerun of the fixture universe with every engine call recorded."""
     calls: list[dict] = []
     out = pipeline["base"] / "out"
     with pytest.MonkeyPatch.context() as engines:
@@ -127,15 +111,11 @@ def member_ids(snapshot):
 
 
 def books_of(e2e):
-    """Engine calls in the runner's order: one call per book over the single evaluation window."""
     return e2e["calls"]
 
 
 def support_record(snapshot):
     return json.loads((snapshot / "census/asset_support.json").read_text())
-
-
-# ---------------------------------------------------------------- acceptance (plan 7.3 b-1)
 
 
 def test_b1_synthetic_end_to_end_rerun_meets_the_acceptance_row(e2e):
@@ -192,9 +172,6 @@ def test_b1_synthetic_end_to_end_rerun_meets_the_acceptance_row(e2e):
                     "## Family A primary tests", "## Family B primary tests", "## Family A books", "## Benchmarks",
                     "## CPCV and PBO families", "## Decision gate", "## Limitations"):
         assert heading in report
-
-
-# ---------------------------------------------------------------- T-REG-1
 
 
 def test_t_reg_1_registration_matches_the_implemented_protocol(pipeline):
@@ -257,7 +234,6 @@ def _set(path, value):
     (_set(("costs", "sensitivity_2x", "slippage_bps"), 6.0), "registration_invalid"),
     (_set(("costs", "zero_cost_diagnostic_only", "transaction_cost_bps"), 0.5), "registration_invalid"),
     (_set(("common_support", "contract"), "common_support_segments_open_terminal_holdings_v3"), "registration_invalid"),
-    # M4.8 plan 4.1 and T-RET3-2: a non-v2 registration that binds support v2 now refuses support_contract_retired.
     (_set(("schema_version",), "m4_7_sp500_pit_rerun_v1"), "support_contract_retired"),
 ])
 def test_t_reg_1_departures_from_the_protocol_refuse(pipeline, change, reason):
@@ -266,9 +242,6 @@ def test_t_reg_1_departures_from_the_protocol_refuse(pipeline, change, reason):
     with pytest.raises(runner.RunnerStop) as stop:
         runner.check_registration(doc)
     assert stop.value.reason == reason
-
-
-# ---------------------------------------------------------------- T-REG-2
 
 
 def test_t_reg_2_hash_is_written_into_report_sidecar_and_every_trial(e2e):
@@ -291,7 +264,6 @@ def test_t_reg_2_hash_mismatch_is_class_one_before_any_trial(pipeline, tmp_path)
 
 
 def _seed_prior_outputs(out: Path) -> dict[Path, bytes]:
-    """A prior run's 231-record trials JSONL, sidecar, and report."""
     records = [json.dumps({"trial_id": f"{i:064x}", "status": "evaluated", "factor_id": f"F{i}"}, sort_keys=True)
                for i in range(231)]
     payloads = {out / runner.TRIALS: ("\n".join(records) + "\n").encode(),
@@ -371,9 +343,6 @@ def test_cli_exit_codes(pipeline, tmp_path, monkeypatch, capsys):
     assert runner.main(["--snapshot-id", "RUN", "--registration-sha256", "0" * 64]) == 2
 
 
-# ---------------------------------------------------------------- T-REG-8, 9, 10; T-TERM-7
-
-
 def test_t_reg_8_cpcv_families_are_aligned_on_mrows(e2e):
     cpcv, sidecar = e2e["sidecar"]["cpcv"], e2e["sidecar"]
     rows = sidecar["books"]["MOM_12_1|long_short|primary"]["measured_rows"]
@@ -435,9 +404,6 @@ def test_t_term_7_runner_assumptions_list_the_lag_distribution(e2e):
     assert assumptions["consideration_valuation_rule"] == "acquirer_close_at_completion_date_row_v1"
 
 
-# ---------------------------------------------------------------- T-SUP-4, 5 on the fixture universe
-
-
 def test_t_sup_4_books_and_benchmark_share_measured_rows_and_never_hold_an_excluded_cell(e2e):
     books = books_of(e2e)
     assert all(book["measured"].equals(books[0]["measured"]) for book in books)
@@ -488,9 +454,6 @@ def test_t_sup_5_every_book_completes_and_isolation_stays_asset_local(e2e):
     assert held.loc[reset].sum() == held.loc[before].sum() - 3 + int(held.loc[reset, "JOIN.US#E1"])
 
 
-# ---------------------------------------------------------------- T-SUP-6, T-SUP-9 stops on the fixture universe
-
-
 def test_t_sup_6_a_missing_value_the_census_did_not_record_stops_the_run(pipeline, tmp_path, monkeypatch):
     real = runner.load_eod_cohort_panels
 
@@ -528,9 +491,6 @@ def test_t_sup_9_class_one_inside_the_window_stops_and_keeps_written_trials(pipe
     assert {r["hypothesis"] for r in lines} == {"rank_ic_mean"}
     composites = [r for r in lines if r["factor_id"] in runner.FAMILY_B_COMPOSITES]
     assert len(composites) == 11 and {r["status"] for r in composites} == {"failed"}
-
-
-# ---------------------------------------------------------------- T-REG-12, T-REG-13 on copies of the snapshot
 
 
 def _spy_on_loads(monkeypatch):
@@ -595,9 +555,6 @@ def test_t_reg_13_stale_inputs_refuse_and_the_rebuilt_state_loads(pipeline, tmp_
     loaded = runner.load_member_panels(bound)
     support = runner.recompute_support(bound, loaded, doc)
     assert support.support_sha256 == doc["snapshot"]["support_sha256"] and len(loads) == 1
-
-
-# ---------------------------------------------------------------- small golden fixtures
 
 
 SMALL = pd.bdate_range("2020-01-01", periods=520, name="date")
@@ -922,9 +879,6 @@ def test_t_reg_11_coverage_loss_and_the_census_warmup_bound():
     assert FAMILY_A_IDS == tuple(signals)
 
 
-# ---------------------------------------------------------------- binding guards (plan 2.4, 4.5, 5.4, 6.1)
-
-
 def _registered_copy(e2e, tmp_path, change):
     doc = copy.deepcopy(e2e["registration"])
     change(doc)
@@ -965,7 +919,6 @@ def test_binding_guards_refuse_before_loading(pipeline, tmp_path, monkeypatch):
 
 
 def test_registered_calendar_source_must_match_the_snapshot_seal(pipeline, tmp_path, monkeypatch):
-    """The fixture seals ``SPY.US_eod_dates_v1``; a protocol registering another calendar refuses at binding."""
     assert runner.REGISTERED["universe"]["calendar_source"] == "SPY.US_eod_dates_v1"
     assert runner.MIN_IC_MONTHS == 32 and runner.MIN_HALF_MONTHS == 16
     other = "GSPC.INDX_eod_dates_v1"
@@ -1084,7 +1037,6 @@ def test_daily_book_halves_split_at_the_ic_boundary():
 
 
 def test_committed_real_data_preregistration_file():
-    """T-REG-1 on the frozen registration v2 document (asset-level support on real_v1)."""
     repo_root = Path(__file__).resolve().parents[1]
     path = repo_root / "docs/preregistrations/m4_7_sp500_pit_rerun_v2.json"
     assert path.is_file(), f"Missing preregistration file: {path}"
@@ -1103,7 +1055,6 @@ def test_committed_real_data_preregistration_file():
 
 
 def test_frozen_v1_registration_stays_history_and_the_runner_refuses_it():
-    """The v1 document keeps its gap-window contract and pins; the v2 runner refuses it at ``schema_version``."""
     repo_root = Path(__file__).resolve().parents[1]
     doc = json.loads((repo_root / "docs/preregistrations/m4_7_sp500_pit_rerun_v1.json").read_text(encoding="utf-8"))
     assert doc["schema_version"] == "m4_7_sp500_pit_rerun_v1" and doc["discovery"]["ic_month_supply"] == 32

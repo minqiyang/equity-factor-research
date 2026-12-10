@@ -1,10 +1,3 @@
-"""M4.7 stage a-2 universe build oracles (plan 1.5, 1.6, 2; T-UNI-1..10, 12..17).
-
-Every snapshot is produced by the merged a-1 retrieval module from a synthetic
-vendor (``tests/m4_7_snapshot_support.py``). T-UNI-11 is an a-0 oracle in
-``tests/test_m4_7_engine_bases.py``.
-"""
-
 from __future__ import annotations
 
 import json
@@ -46,7 +39,6 @@ RESETS = scheduled_reset_rows(CAL)
 
 
 def snapshot(tmp_path, monkeypatch, name, entries, codes, *, listed=(), delisted=(), build=True, harness_hook=None):
-    """Retrieve a synthetic snapshot with ``SPY.US`` on every row and run the universe build."""
     harness = Harness(tmp_path, monkeypatch, snapshot_id=name)
     vendor = harness.vendor
     vendor.entries, vendor.listed, vendor.delisted = list(entries), list(listed), list(delisted)
@@ -92,9 +84,6 @@ def assert_loaded_factor_equals_written(snap):
     for pid in pids:
         written = panel(snap, pid).set_index("date")["split_factor"]
         np.testing.assert_array_equal(loaded["split_factor"][pid].dropna().to_numpy(), written.to_numpy())
-
-
-# ---------------------------------------------------------------- T-UNI-1, 2, 3, 4
 
 
 def test_t_uni_1_clean_member_interval_and_mask_boundaries(tmp_path, monkeypatch):
@@ -153,9 +142,6 @@ def test_t_uni_4_short_gap_discontinuity_needs_a_nearby_split_row(tmp_path, monk
     assert resolution_of(unaffected, "JMP.US") == ["ambiguous_reuse_discontinuity"]
 
 
-# ---------------------------------------------------------------- T-UNI-5, 6, 7
-
-
 def test_t_uni_5_round_trip_overlaps_and_exact_repeats(tmp_path, monkeypatch):
     entries = [
         entry("OVR", day(I_H + 20), day(I_H + 300)), entry("OVR", day(I_H + 200)),
@@ -194,9 +180,6 @@ def test_t_uni_7_open_end_date_variants(tmp_path, monkeypatch):
     assert data["end_date"].isna().all() and data["end_known_at"].isna().all()
 
 
-# ---------------------------------------------------------------- T-UNI-8 (E6)
-
-
 def symbol(code, isin=None, name=None):
     return {"Code": code, "Name": name or f"{code} Inc", "Exchange": "NYSE", "Type": "Common Stock", "Isin": isin}
 
@@ -226,7 +209,6 @@ def test_t_uni_8_e6_delisted_and_listed_reuse(tmp_path, monkeypatch):
 
 
 def t_uni_8f_snapshot(tmp_path, monkeypatch, name="u8f"):
-    """An old delisted member years before the reused code's only episode, and a current member (MA6-1)."""
     entries = [entry("RUS", day(I_H + 5), day(I_H + 100), name="Old Railroad", delisted=True),
                entry("RUS", day(I_H + 420), name="New Software")]
     return snapshot(tmp_path, monkeypatch, name, entries, {"RUS.US": bars(rows(I_H + 400, N))},
@@ -244,9 +226,6 @@ def test_t_uni_8_f_old_zero_bar_interval_keeps_its_e2_refusal(tmp_path, monkeypa
     (row,) = master_of(snap, "RUS.US")
     assert (row["permanent_id"], row["resolution"]) == ("", "ambiguous_reuse_delisted_and_listed_continuous_history")
     assert "RUS.US" not in intervals_csv(snap)["symbol"].tolist()
-
-
-# ---------------------------------------------------------------- T-UNI-9 (E2)
 
 
 def test_t_uni_9_containment_outcomes_partition_every_interval(tmp_path, monkeypatch):
@@ -287,9 +266,6 @@ def test_t_uni_9_containment_outcomes_partition_every_interval(tmp_path, monkeyp
     assert {row["census_cap"] for code, row in got.items() if code in ("P30.US", "GBO.US")} == {"R-CENSUS-3"}
     assert {row["census_cap"] for code, row in got.items()
             if code in ("B30.US", "AFT.US", "GIN.US", "MIS.US", "SKP.US", "DUS.US", "OFF.US")} == {"R-CENSUS-9"}
-
-
-# ---------------------------------------------------------------- T-UNI-10, 12, 13
 
 
 def test_t_uni_10_off_calendar_bar_is_counted_and_kept_out_of_the_panel(tmp_path, monkeypatch):
@@ -352,9 +328,6 @@ def test_t_uni_13_panel_bars_equal_the_sidecar_projection_and_master_ignores_hol
     assert panel(quarantined, "GAP.US#E1").equals(frame)
 
 
-# ---------------------------------------------------------------- T-UNI-14 (re-keyed renames)
-
-
 def rename_snapshot(tmp_path, monkeypatch, name, a_eod, *, b_name="Acme Holdings Inc", hook=None):
     boundary = I_H + 200
     entries = [entry("AAA", day(I_H + 20), day(boundary), name="ACME Holdings Corp."),
@@ -395,9 +368,6 @@ def test_t_uni_14_rekeyed_rename_candidates(tmp_path, monkeypatch):
     assert f"first_bar={day(I_H + 260)}" in row["resolution_evidence"]
     other, _ = rename_snapshot(tmp_path, monkeypatch, "u14g", reused_eod, b_name="Zenith Inc")
     assert resolution_of(other, "AAA.US") == ["no_containing_episode:no_bars_in_interval"]
-
-
-# ---------------------------------------------------------------- T-UNI-16 (counting grain and keys)
 
 
 def repeat_entries(extra=()):
@@ -472,9 +442,6 @@ def test_build_refuses_when_a_panel_split_table_exists(tmp_path, monkeypatch):
         build_universe(snap)
     assert refused.value.code == "panel_split_table_present"
     assert not (snap / "panel/inventory_discovery.json").exists()
-
-
-# ---------------------------------------------------------------- T-UNI-15 (corporate-action episode isolation)
 
 
 EP1 = rows(I_H + 10, I_H + 130)
@@ -744,11 +711,7 @@ def test_t_uni_15_i_reverse_split_and_dividend_cancellation(tmp_path, monkeypatc
     assert_loaded_factor_equals_written(snap)
 
 
-# ---------------------------------------------------------------- T-UNI-17 (in-span, cumulative, last-bar support)
-
-
 def single(code, start, close, adjusted, volume, *, dates=CAL, skip=()):
-    """One episode of ``len(close)`` bars from ``start``; arrays are indexed by bar position ``t``."""
     kept = [t for t in range(len(close)) if t not in skip]
     rows_ = [start + t for t in kept]
     return bars(rows_, close=lambda r: close[r - start], adjusted=lambda r: adjusted[r - start],
@@ -1061,7 +1024,6 @@ def test_t_uni_17_h_cumulative_drift(tmp_path, monkeypatch):
 
 
 def test_t_uni_12_round_trip_oracle_refuses_a_shifted_boundary_rule(tmp_path, monkeypatch):
-    """Ablation witness: step 5's M4.4 round trip catches a boundary rule one row off (calendar_row_semantics_v1)."""
     import research.m4_7_universe_build as universe
 
     snap = snapshot(tmp_path, monkeypatch, "oracle", [entry("AAA", day(I_H + 20), day(I_H + 200))],
@@ -1073,7 +1035,6 @@ def test_t_uni_12_round_trip_oracle_refuses_a_shifted_boundary_rule(tmp_path, mo
 
 
 def test_t_uni_17_h_cumulative_drift_is_anchored_at_the_last_bar(tmp_path, monkeypatch):
-    """A2-06: three +0.0009 steps then one -0.0009 step pass at the last-bar anchor and fail at a first-bar anchor."""
     t = np.arange(160)
     k = np.searchsorted([40, 80, 120], t, side="right") - (t >= 150)
     y = 1.0009 ** (k - 2)

@@ -1,17 +1,3 @@
-"""Curated point-in-time membership for M4.8 (plan sections 2.3 and 2.4).
-
-Reads the three private curation files of a membership directory, applies
-rules M-1..M-9, and evaluates ``curated_coverage_start_v2``. Everything here
-reads membership metadata and the curated files only; no price value is opened
-(R2, R11). Invalid rows stay typed and counted; nothing is filled or repaired
-(R6). The files never leave ``<private_data_root>``; callers publish counts.
-
-Supplement rows use ``effective_date_as_known_at_v1`` (M-6): a fill, an absent
-member, or a corrected date enters the eligibility mask through
-``build_pit_membership_mask`` with the registered signal lag, exactly as a
-vendor date does.
-"""
-
 from __future__ import annotations
 
 import re
@@ -57,8 +43,6 @@ _CLASS_SUFFIX = re.compile(r"\b(class|cl|series)\s+[a-z]\b")
 
 @dataclass(frozen=True)
 class Curated:
-    """The three curation files as string frames, with their SHA-256 (``None`` when a file is absent)."""
-
     supplement: pd.DataFrame
     changes: pd.DataFrame
     anchors: pd.DataFrame
@@ -78,7 +62,6 @@ def _read(directory: Path, name: str, columns: tuple[str, ...]) -> tuple[pd.Data
 
 
 def read_curated(directory: Path | str) -> Curated:
-    """Read the supplement, change log, and count anchors of one membership directory."""
     directory = Path(directory)
     supplement, s_sha = _read(directory, SUPPLEMENT_FILE, SUPPLEMENT_COLUMNS)
     changes, c_sha = _read(directory, CHANGES_FILE, CHANGE_COLUMNS)
@@ -87,7 +70,6 @@ def read_curated(directory: Path | str) -> Curated:
 
 
 def read_identity_boundaries(directory: Path | str) -> tuple[pd.DataFrame, str | None]:
-    """The private identity-boundary file of a membership directory and its SHA-256 (``None`` when absent)."""
     return _read(Path(directory), IDENTITY_BOUNDARIES_FILE, IDENTITY_BOUNDARY_COLUMNS)
 
 
@@ -113,7 +95,6 @@ def identity_boundary_rows(frame: pd.DataFrame, calendar: pd.DatetimeIndex) -> d
 
 
 def trading_row(calendar: pd.DatetimeIndex, day: date) -> int:
-    """Position of ``day`` on the calendar: its row, or the first row after it."""
     return int(calendar.searchsorted(pd.Timestamp(day)))
 
 
@@ -130,7 +111,6 @@ def _source_reason(row: dict[str, Any]) -> str | None:
 
 
 def _vendor_dates(vendor_row: dict[str, Any]) -> tuple[date | None, date | None, bool]:
-    """``(start, end, end_parseable)`` of a vendor row; a blank end is open."""
     start = parse_strict_date(vendor_row.get("StartDate"))
     end_raw = vendor_row.get("EndDate")
     end = None if _blank(end_raw) else parse_strict_date(end_raw)
@@ -142,13 +122,6 @@ def validate_supplement(
     vendor: pd.DataFrame,
     calendar: pd.DatetimeIndex,
 ) -> list[dict[str, Any]]:
-    """M-1..M-4: one typed record per supplement row, in file order.
-
-    ``status`` is ``valid`` or ``supplement_invalid:<reason>``. Valid fills and
-    corrections carry the governing ``start`` and ``end``; valid absent
-    members carry both dates. M-5 collisions are typed later by
-    ``apply_supplement``, which sees the corrected vendor intervals.
-    """
     vendor_rows: dict[str, list[dict[str, Any]]] = {}
     for row in vendor.to_dict(orient="records"):
         vendor_rows.setdefault(str(row.get("raw_row")), []).append(row)
@@ -225,12 +198,6 @@ def apply_supplement(
     records: list[dict[str, Any]],
     components_retrieved_utc_date: date,
 ) -> pd.DataFrame:
-    """The vendor table with valid fills and corrections applied and valid absent members appended.
-
-    M-5: an absent member whose code meets a retained vendor interval of the
-    same ``<Code>.US`` over overlapping dates becomes ``identity_refused`` and
-    stays out. Appended rows carry the ``supplement_id`` as ``raw_row``.
-    """
     frame = vendor.copy()
     frame["raw_row"] = frame["raw_row"].astype(object)
     by_raw_row = {str(value): position for position, value in enumerate(frame["raw_row"])}
@@ -260,7 +227,6 @@ def apply_supplement(
 
 
 def absent_member_priced(bar_rows: np.ndarray, start_row: int, end_row: int) -> bool:
-    """M-7: an absent member is priced when it has a bar inside its membership interval."""
     return bool(((bar_rows >= start_row) & (bar_rows < end_row)).any())
 
 
@@ -273,12 +239,8 @@ def supplement_counts(records: list[dict[str, Any]]) -> dict[str, dict[str, int]
 
 
 def discrepancy_rows(records: list[dict[str, Any]]) -> pd.DataFrame:
-    """M-2: the vendor date of every correction row; non-primary or within-tolerance rows stay unadjudicated."""
     rows = [row for record in records for row in record["discrepancies"]]
     return pd.DataFrame(rows, columns=list(DISCREPANCY_COLUMNS))
-
-
-# ---------------------------------------------------------------- change log (plan 2.3, M-8)
 
 
 def match_changes(
@@ -286,15 +248,6 @@ def match_changes(
     entries: list[dict[str, Any]],
     calendar: pd.DatetimeIndex,
 ) -> list[dict[str, Any]]:
-    """Type every reconstructed change as ``vendor_entry``, ``supplement``, or ``unresolved``.
-
-    ``entries`` holds the retained intervals with ``ref`` (vendor ``raw_row`` or
-    ``supplement_id``), ``kind`` (``vendor_entry`` or ``supplement``), ``code``
-    (``<Code>.US``), ``start``, and ``end``. A change matches when an entry of
-    the same code, or the curator's ``match_ref`` with a documented code change
-    in ``notes``, carries the corresponding date within 5 trading days. An
-    invalid row is ``unresolved`` with its reason.
-    """
     by_ref = {str(entry["ref"]): entry for entry in entries}
     ids = changes["change_id"]
     duplicates = set(ids[ids.duplicated(keep=False)])
@@ -330,7 +283,6 @@ def match_changes(
 
 
 def unresolved_change_fraction(changes: list[dict[str, Any]], start: date, end: date) -> float | None:
-    """R3-2a: unresolved share of the changes effective in ``[start, end)``; ``None`` for an empty span."""
     span = [c for c in changes if c["effective_date"] is not None and start <= c["effective_date"] < end]
     undated = sum(1 for c in changes if c["effective_date"] is None)
     total = len(span) + undated
@@ -346,13 +298,6 @@ def vendor_endpoints(
     start: date,
     end: date,
 ) -> list[dict[str, Any]]:
-    """M-9: every add or delete endpoint of a retained vendor entry effective in ``[start, end)``, classified once.
-
-    ``change_matched`` when a matched change names the entry, or its fill or
-    correction, with that action; ``discrepancy`` when an M-2 discrepancy line
-    names the entry and field; ``vendor_only`` otherwise. A vendor-only
-    endpoint stays outside R3-2a and counts in R3-10.
-    """
     vendor_ref = {r["supplement_id"]: str(r["vendor_raw_row"]) for r in records if r["action"] != "absent_member_add"}
     matched = {(vendor_ref.get(c["match_ref"], c["match_ref"]), c["action"]) for c in changes if c["match"] != "unresolved"}
     lines = {(str(line["vendor_raw_row"]), "add" if line["field"] == "start_date" else "delete")
@@ -378,13 +323,6 @@ def m8_charges(
     last_row: int,
     coverage_start_row: int,
 ) -> int:
-    """M-8 worst-case member-days of the unresolved changes on segment rows ``[first_row, last_row]``.
-
-    An unresolved ``add`` counts its rows from the effective date to the matched
-    deletion (the next ``delete`` of the code in the log) or to the last row; an
-    unresolved ``delete`` counts its rows from the later of the first row and
-    ``coverage_start_row`` up to the effective date.
-    """
     total = 0
     dated = sorted((c for c in changes if c["effective_date"] is not None), key=lambda c: c["effective_date"])
     for change in dated:
@@ -401,9 +339,6 @@ def m8_charges(
     return total
 
 
-# ---------------------------------------------------------------- coverage rule (plan 2.4)
-
-
 def _month_ends(first: date, last_exclusive: date) -> list[date]:
     months = []
     month_end = holdout_partition._month_end(first.year, first.month)
@@ -414,7 +349,6 @@ def _month_ends(first: date, last_exclusive: date) -> list[date]:
 
 
 def as_of(calendar: pd.DatetimeIndex, day: date) -> date | None:
-    """``d(m)``: the last calendar row on or before ``day``."""
     position = int(calendar.searchsorted(pd.Timestamp(day), side="right")) - 1
     return None if position < 0 else calendar[position].date()
 
@@ -425,7 +359,6 @@ def month_end_counts(
     first: date,
     components_retrieved_utc_date: date,
 ) -> list[dict[str, Any]]:
-    """Rule 1: ``n_cur(m)`` at ``d(m)`` for every month-end from ``first`` before the retrieval date."""
     counts = []
     for month_end in _month_ends(first, components_retrieved_utc_date):
         day = as_of(calendar, month_end)
@@ -435,7 +368,6 @@ def month_end_counts(
 
 
 def _band_screen(values: list[int]) -> bool:
-    """Rule 2: the tolerant band rule with the first month-end in band."""
     band, hard = holdout_partition.BAND, holdout_partition.HARD_BAND
     exceptions = [i for i, n in enumerate(values) if not band[0] <= n <= band[1]]
     return (bool(values) and 0 not in exceptions and len(exceptions) <= holdout_partition.TOLERANCE_EXCEPTIONS
@@ -444,7 +376,6 @@ def _band_screen(values: list[int]) -> bool:
 
 
 def required_anchors(start: date, last_anchor: date) -> list[date]:
-    """Rule 3: the month-end of ``start``, each December month-end, and ``last_anchor``, within ``[start, last_anchor]``."""
     anchors = {start, last_anchor} | {m for m in _month_ends(start, last_anchor) if m.month == 12}
     return sorted(a for a in anchors if start <= a <= last_anchor)
 
@@ -455,7 +386,6 @@ def anchor_results(
     published: dict[date, int],
     last_anchor: date,
 ) -> list[dict[str, Any]]:
-    """Rule 3 per required anchor: ``n_ref`` is the published count, else the 500 floor."""
     results = []
     for anchor in required_anchors(start, last_anchor):
         n_cur = counts[anchor]["n_cur"]
@@ -472,7 +402,6 @@ def anchor_results(
 
 
 def published_anchors(anchors: pd.DataFrame) -> dict[date, int]:
-    """Published counts keyed by calendar month-end; a malformed row refuses."""
     published: dict[date, int] = {}
     for row in anchors.to_dict(orient="records"):
         month_end = parse_strict_date(row["month_end"])
@@ -491,14 +420,6 @@ def curated_coverage_start_v2(
     last_anchor: date,
     floor: date = COVERAGE_FLOOR,
 ) -> dict[str, Any]:
-    """Rule 5: the earliest month-end ``m >= floor`` at which rules 2, 3, and 4 hold.
-
-    ``reconstruction_end`` is the exclusive end of the change span (the carried
-    ``holdout_start``); ``last_anchor`` is its preceding month-end. With no
-    passing month-end the result carries ``status`` ``blocked:<code>`` from the
-    first failing rule (band, anchors, changes) at the latest month-end the band
-    screen admits, with the failing anchors listed.
-    """
     by_month = {row["month_end"]: row for row in counts}
     candidates = [row["month_end"] for row in counts if floor <= row["month_end"] <= last_anchor]
     evaluations = []
@@ -532,7 +453,6 @@ def curated_coverage_start_v2(
 
 
 def dual_class_lines(names: list[str]) -> int:
-    """Lines beyond one per company among active entries: names equal after dropping a share-class suffix."""
     bases = [_CLASS_SUFFIX.sub("", str(name).casefold()).strip() if name else None for name in names]
     named = [base for base in bases if base]
     return len(named) - len(set(named))

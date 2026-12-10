@@ -1,5 +1,3 @@
-"""Make test-local support modules importable without changing package layout."""
-
 from __future__ import annotations
 
 import sys

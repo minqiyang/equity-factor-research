@@ -1,5 +1,3 @@
-"""M4.7 asset-level support, label, and IC-month oracles (T-SUP-1, 2, 3, 8, 11 under support v2; T-REG-4b)."""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -59,16 +57,15 @@ def test_reset_rows_match_engine_month_end_schedule():
 
 
 def isolation_fixture():
-    """Five members from row 0 plus a late joiner; each special asset has one support defect."""
     R = scheduled_reset_rows(Y2024)
     assets = ["HALT", "RESET", "GONE", "DEAL", "LAST", "CLEAN", "LATE"]
     bars = pd.DataFrame(True, index=Y2024, columns=assets)
-    bars.iloc[R[3] + 5, 0] = False              # mid-month halt inside the R[3] period
+    bars.iloc[R[3] + 5, 0] = False
     bars.iloc[R[5], 1] = False                  # missing bar on a reset row: sale and buy both need it
     bars.iloc[R[7] + 3:, 2] = False             # unevidenced disappearance after R[7] + 2
     bars.iloc[R[8] + 4:, 3] = False             # settled terminal event at R[8] + 4
-    bars.iloc[R[-1], 4] = False                 # missing bar on the last reset
-    bars.iloc[R[2] - 1, 6] = False              # LATE joins after its only missing bar
+    bars.iloc[R[-1], 4] = False
+    bars.iloc[R[2] - 1, 6] = False
     table = intervals(Y2024, {**{a: 0 for a in assets[:-1]}, "LATE": int(R[2]) + 1})
     deal = events(Y2024, [("DEAL", int(R[8]) + 4, int(R[8]), 0.1, CASH)])
     mask = resolve_pit_universe_mask(table, deal, Y2024, assets)
@@ -98,7 +95,6 @@ def test_t_sup_1_exclusion_cells_are_asset_and_period_local():
 
 
 def test_t_sup_1_reason_types_only_the_period_that_holds_the_disappearance():
-    """Ablation witness: an asset in ``U`` with an earlier halt keeps ``missing_bar`` for the halt's period."""
     R = scheduled_reset_rows(Y2024)
     s_mask = pd.DataFrame(True, index=Y2024, columns=["GONE"])
     s_mask.iloc[R[6]:] = False
@@ -245,7 +241,6 @@ ROUND2 = pd.bdate_range("2022-01-03", "2026-08-31", name="date")
 
 
 def round2():
-    """OLD misses 2024-05-16 inside its May holding period; JOIN misses 2024-05-15 before its first reset."""
     assets = ["OLD", "JOIN", "OTHER"]
     starts = {"OLD": 0, "JOIN": ROUND2.get_loc(pd.Timestamp("2024-05-10")), "OTHER": 0}
     prices = pd.DataFrame(100.0, index=ROUND2, columns=assets)
@@ -386,7 +381,6 @@ def readiness_after(schedule):
 
 @pytest.mark.parametrize("count, status", [(4, "blocked"), (3, "ready")])
 def test_t_sup_3_cap_reads_the_asset_level_excluded_fraction(count, status):
-    """R-CENSUS-2 reads support-excluded cells over signal-eligible cells; no window count exists."""
     calendar = pd.bdate_range("2019-01-01", "2024-12-31", name="date")
     R = scheduled_reset_rows(calendar)
     bars = pd.DataFrame(True, index=calendar, columns=["A"])

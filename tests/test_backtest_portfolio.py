@@ -53,8 +53,6 @@ def run_long_only_backtest(
     signals: pd.DataFrame,
     **kwargs: object,
 ):
-    """Run ordinary fixtures with provenance captured at construction."""
-
     return _run_long_only_backtest(
         prices,
         signals,
@@ -1206,7 +1204,6 @@ def test_dated_costs_apply_the_rate_of_each_row() -> None:
         prices, signals, **_full_evaluation_bounds(prices), rebalance_frequency="D", top_n=1, dated_costs=rates,
     )
 
-    # Row 1 buys AAA from cash (turnover 1); row 2 switches to BBB (2); row 3 switches back (2).
     assert result.turnover.tolist() == pytest.approx([0.0, 1.0, 2.0, 2.0])
     assert result.transaction_costs.tolist() == pytest.approx([0.0, 0.0010, 0.0040, 0.0060])
     assert result.slippage_costs.tolist() == pytest.approx([0.0, 0.0040, 0.0060, 0.0001])
@@ -1326,8 +1323,6 @@ def test_dated_costs_apply_on_a_halt_locked_row() -> None:
         result.turnover.loc[dates[2]] * 60.0 / 10_000.0 * (1.0 + result.gross_returns.loc[dates[2]]))
 
 
-# Per-asset slippage rates (card m55-confirm, trial family v1 amendment 3) -------------------------
-
 def _locked_fixture() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     dates = pd.date_range("2024-01-01", periods=4, freq="D")
     prices = pd.DataFrame({"AAA": [100.0, 100.0, np.nan, 100.0], "BBB": [100.0, 101.0, 99.0, 100.0],
@@ -1340,7 +1335,6 @@ def _locked_fixture() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
 
 def _runs(module: types.ModuleType) -> list:
-    """The existing dated-cost, fixed-cost, and halt-locked fixtures, run on ``module``."""
     def run(prices, signals, **kwargs):
         return module.run_long_only_backtest(
             prices, signals, source_provenance=module.capture_backtest_source_provenance(prices, signals),
@@ -1387,7 +1381,6 @@ def test_asset_rates_charge_each_trade_at_its_own_rate() -> None:
     result = run_long_only_backtest(prices, signals, **_full_evaluation_bounds(prices), rebalance_frequency="D",
                                     top_n=1, dated_costs=rates, asset_slippage_bps=per_asset)
 
-    # Row 1 buys AAA (rate 50); row 2 sells AAA and buys BBB (10 and 25); row 3 sells BBB and buys AAA (10, 70).
     gross = 1.0 + result.gross_returns
     expected = [0.0, 1.0 * 50.0, 1.0 * 10.0 + 1.0 * 25.0, 1.0 * 10.0 + 1.0 * 70.0]
     assert result.slippage_costs.tolist() == pytest.approx([e / 10_000.0 * g for e, g in zip(expected, gross)])
