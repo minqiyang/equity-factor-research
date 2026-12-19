@@ -80,7 +80,7 @@ requirements. Standing owner grants are recorded in `AUTHORITY.md`.
 
 ## Recorded Delivery Scope
 
-- Candidate branch `sweep/2026-12-18-pandas-bound` bounds pandas below 3.1 and corrects the README test count.
+- Candidate branch `sweep/2026-12-18-pandas-bound` bounds pandas below 3.1 and corrects two README facts.
 
 ## Current Research Gate Summary
 
