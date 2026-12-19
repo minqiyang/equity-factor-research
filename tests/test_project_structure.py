@@ -6815,7 +6815,7 @@ def test_public_metadata_and_readme_match_implemented_scope() -> None:
     assert metadata["urls"]["Repository"].endswith("equity-factor-research")
     assert metadata["dependencies"] == [
         "numpy>=1.26",
-        "pandas>=2.1",
+        "pandas>=2.1,<3.1",
         "scipy>=1.11",
         "pyarrow>=14.0",
         "scikit-learn>=1.4",

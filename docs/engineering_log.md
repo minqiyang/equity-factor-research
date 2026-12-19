@@ -12,6 +12,21 @@ This is a living engineering log for review notes, correctness audits, bug fixes
 
 ---
 
+## 2026-12-19 - Upper bound on pandas
+
+- `pyproject.toml` now requires `pandas>=2.1,<3.1`. `uv pip compile pyproject.toml --extra dev --python-version 3.11`
+  resolves pandas 3.0.6 with the bound and pandas 3.1.2 without it.
+- The last green CI run on main (38174965427, `e02c66d`) installed pandas 3.0.6. Under pandas 3.1.2 with Python
+  3.11 and numpy 2.4.6, 13 core-lane tests and 1 diagnostics test fail: nine `test_baseline_ic_stress` cases,
+  `test_public_baseline_parity[date_time_extension]`, two oscillating self-correlation alpha tests, and the official
+  report tables of the alphas and multifactor diagnostics. They pass under pandas 3.0.6 with no other package
+  changed. CI run 48627778170 installed pandas 3.1.2 and failed on the same 14 tests.
+- Cause, shown in the two alpha tests: pandas 3.1 gives a rolling correlation of `[1.0, 0.5, 1.0, 0.5, ...]` with
+  itself as exactly 1.0, where pandas 3.0 gives 0.9999999999999984 and 1.0000000000000004. The ties in the next
+  cross-sectional rank then change order, and the golden values move.
+- No golden value or report changes. A move to pandas 3.1 changes numbers in the legacy diagnostic reports and is a
+  separate change.
+
 ## 2026-10-11 - Docs-only CI scope and `-n auto`
 
 - `scripts/ci_change_scope.py` reads changed paths and prints `docs-only` or `full`. A change set is docs-only only
