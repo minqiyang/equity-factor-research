@@ -157,7 +157,7 @@ from research.multifactor_diagnostic_mvp import (
 )
 from research.walking_skeleton_mvp import month_end_dates
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs")]
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]

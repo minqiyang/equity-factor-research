@@ -12,7 +12,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import pickle
 from datetime import date
 from pathlib import Path
 
@@ -23,9 +22,10 @@ import pytest
 import m4_8_segment_support as sup
 import research.m4_7_common_support as common_support
 import research.m4_7_sp500_pit_rerun as runner
+from repeated_call_support import once_per_session
 from research.m4_7_coverage_census import power_projection, prior_exposure_overlap
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs")]
 
 
 def write_registration(doc: dict, path: Path) -> str:
@@ -82,27 +82,6 @@ def _run(base: Path, paths: dict[str, pd.DataFrame] | None) -> dict:
             "report": (base / "out" / runner.REPORT_V3).read_text()}
 
 
-def _once_per_session(config, tmp_path_factory, name, compute):
-    """Compute ``name`` once per xdist session; every other worker loads its exact pickle.
-
-    This is the pytest-xdist pattern for a once-only fixture: the lock and the pickle
-    live in the temporary root that only this session's workers share. Only xdist
-    workers carry ``config.workerinput``; outside a worker that root is shared across
-    sessions, so the value is computed directly.
-    """
-    if not hasattr(config, "workerinput"):
-        return compute()
-    import fcntl  # POSIX file lock; CI runs on Linux and local runs on macOS
-    path = tmp_path_factory.getbasetemp().parent / f"{name}.pickle"
-    with open(f"{path}.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if path.is_file():
-            return pickle.loads(path.read_bytes())
-        value = compute()
-        path.write_bytes(pickle.dumps(value))
-        return value
-
-
 @pytest.fixture(scope="module")
 def e2e(request, tmp_path_factory):
     """The clean run, computed once per session and loaded by any other worker.
@@ -110,8 +89,8 @@ def e2e(request, tmp_path_factory):
     Under ``--dist loadgroup`` the ``v3_clean`` group computes this run on one worker
     while the ``v3_poisoned`` group computes ``poisoned`` on the other.
     """
-    return _once_per_session(request.config, tmp_path_factory, "m4_8_runner_v3_e2e",
-                             lambda: _run(tmp_path_factory.mktemp("v3_clean"), None))
+    return once_per_session(request.config, tmp_path_factory, "m4_8_runner_v3_e2e",
+                            lambda: _run(tmp_path_factory.mktemp("v3_clean"), None))
 
 
 @pytest.fixture(scope="module")
@@ -466,10 +445,10 @@ def test_once_per_session_computes_once_under_xdist_and_directly_without_it(tmp_
         return {"frame": pd.DataFrame({"x": [0.1, np.nan, -0.0]}), "text": "report"}
 
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")  # a leaked variable alone never shares state
-    _once_per_session(Config(), Factory(), "probe", compute)
-    _once_per_session(Config(), Factory(), "probe", compute)
+    once_per_session(Config(), Factory(), "probe", compute)
+    once_per_session(Config(), Factory(), "probe", compute)
     assert calls == [0, 1] and not (tmp_path / "probe.pickle").exists()  # no state across sessions
-    first = _once_per_session(WorkerConfig(), Factory(), "probe", compute)
-    second = _once_per_session(WorkerConfig(), Factory(), "probe", compute)
+    first = once_per_session(WorkerConfig(), Factory(), "probe", compute)
+    second = once_per_session(WorkerConfig(), Factory(), "probe", compute)
     assert calls == [0, 1, 2] and second["text"] == first["text"]
     pd.testing.assert_frame_equal(second["frame"], first["frame"])

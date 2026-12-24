@@ -34,10 +34,10 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 8
       matrix:
-        # Four disjoint shards; tests/test_ci_workflow.py checks that each test file runs in exactly one.
-        lane: [runner-v3, m4-pipelines, core, diagnostics]
+        # Eight disjoint shards; tests/test_ci_workflow.py checks that each test file runs in exactly one.
+        lane: [m55-confirm, m55-driver, m5-step4, runner-v3, m4-pipelines, diagnostics, engine, core]
     # Repository tests use committed synthetic fixtures only.
     # This job is not result-bearing and does not read a private panel.
 
@@ -108,30 +108,57 @@ jobs:
           CHANGE_SCOPE: ${{ steps.scope.outputs.scope }}
         run: |
           case "$CI_LANE" in
+            m55-confirm)
+              selection=(tests/test_m55_confirm.py)
+              ;;
+            m55-driver)
+              selection=(tests/test_m55_driver.py)
+              ;;
+            m5-step4)
+              selection=(tests/test_m5_step4.py tests/test_m5_step4b.py)
+              ;;
             runner-v3)
               selection=(tests/test_m4_8_runner_v3.py)
               ;;
             m4-pipelines)
               selection=(tests/test_m4_7_sp500_pit_rerun.py tests/test_m4_8_integration_v3.py)
               ;;
+            diagnostics)
+              selection=(tests/test_multifactor_diagnostic_mvp.py tests/test_m3_10_hardening.py)
+              ;;
+            engine)
+              selection=(tests/test_m55_index_tilt.py
+                tests/test_m55_exit_gap.py
+                tests/test_m4_8_engine_halt.py
+                tests/test_m4_7_coverage_census.py
+                tests/test_m4_7_universe_build.py
+                tests/test_m5_step3.py)
+              ;;
             core)
               selection=(tests
+                --ignore=tests/test_m55_confirm.py
+                --ignore=tests/test_m55_driver.py
+                --ignore=tests/test_m5_step4.py
+                --ignore=tests/test_m5_step4b.py
                 --ignore=tests/test_m4_8_runner_v3.py
                 --ignore=tests/test_m4_7_sp500_pit_rerun.py
                 --ignore=tests/test_m4_8_integration_v3.py
                 --ignore=tests/test_multifactor_diagnostic_mvp.py
-                --ignore=tests/test_m3_10_hardening.py)
-              ;;
-            diagnostics)
-              selection=(tests/test_multifactor_diagnostic_mvp.py tests/test_m3_10_hardening.py)
+                --ignore=tests/test_m3_10_hardening.py
+                --ignore=tests/test_m55_index_tilt.py
+                --ignore=tests/test_m55_exit_gap.py
+                --ignore=tests/test_m4_8_engine_halt.py
+                --ignore=tests/test_m4_7_coverage_census.py
+                --ignore=tests/test_m4_7_universe_build.py
+                --ignore=tests/test_m5_step3.py)
               ;;
             *) exit 2 ;;
           esac
-          # A docs-only change skips the tests marked slow. Every test file outside the core lane is
-          # marked slow, which tests/test_ci_workflow.py checks.
+          # A docs-only change skips the tests marked slow. Every test file outside the engine and core
+          # lanes is marked slow, which tests/test_ci_workflow.py checks.
           marker=()
           if [ "$CHANGE_SCOPE" = docs-only ]; then
-            if [ "$CI_LANE" != core ]; then
+            if [ "$CI_LANE" != engine ] && [ "$CI_LANE" != core ]; then
               echo "Docs-only change: every test in the $CI_LANE lane is marked slow, so this lane does not run pytest."
               exit 0
             fi

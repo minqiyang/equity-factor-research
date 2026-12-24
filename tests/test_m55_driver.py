@@ -28,10 +28,11 @@ import research.m55_wrds_loader as w
 from research import m55_criteria as crit
 from research import m55_index_tilt as tilt
 from research import m55_signals as sig
+from repeated_call_support import once_per_session, reuse_index_tilt_books
 from research.m4_7_sp500_pit_rerun import RunnerStop
 
 
-pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("m55_driver")]
+pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs")]
 
 VINTAGE = "2025-12-31"
 OPEN = pd.Timestamp(VINTAGE)                  # a spell open at the vintage end: exit class current
@@ -244,7 +245,10 @@ def run_one(name: str, data: w.WrdsData, out: Path, tracked: dict = TRACKED, quo
 
 def run_chain(data: w.WrdsData, out: Path, stages: tuple[str, ...] = SCREEN_STAGES,
               quotes: w.WrdsData = QUOTES) -> dict[str, str]:
-    return {name: run_one(name, data, out, quotes=quotes) for name in stages}
+    """The stages of one world, with its repeated books computed once."""
+    with pytest.MonkeyPatch.context() as patch:
+        reuse_index_tilt_books(patch)
+        return {name: run_one(name, data, out, quotes=quotes) for name in stages}
 
 
 def stage(out: Path, name: str) -> dict:
@@ -291,16 +295,15 @@ def frames() -> dict[str, pd.DataFrame]:
 
 
 @pytest.fixture(scope="module")
-def chain(frames, tmp_path_factory) -> dict:
-    """The small world through every stage, and the same world with every value after 1992-12-31 changed."""
-    out = {}
-    for name, world in (("w0", frames), ("w2", perturb_after(frames, pd.Timestamp("1992-12-31")))):
-        folder = tmp_path_factory.mktemp(name) / "out"
+def chain(request, frames, tmp_path_factory) -> dict:
+    """The small world through every stage, once per session; any other worker reads the same stage folder."""
+    def run() -> dict:
+        folder = tmp_path_factory.mktemp("w0") / "out"
         begin = time.perf_counter()
-        digests = run_chain(make_data(world), folder)
-        out[name] = {"folder": folder, "digests": digests, "seconds": time.perf_counter() - begin}
-    print(f"small-world chain: {out['w0']['seconds']:.1f} s")
-    return out
+        digests = run_chain(make_data(frames), folder)
+        print(f"small-world chain: {time.perf_counter() - begin:.1f} s")
+        return {"w0": {"folder": folder, "digests": digests}}
+    return once_per_session(request.config, tmp_path_factory, "m55_small_chain", run)
 
 
 # Trial file and context --------------------------------------------------------------------
@@ -568,6 +571,7 @@ def test_a_ratio_coverage_low_world_runs_to_the_freeze_and_stops_test_b(tmp_path
                if m.permno == 900013 else m for m in small_members(CAL)]
     data = make_data(world_frames(members, CAL))
     out = tmp_path / "out"
+    reuse_index_tilt_books(monkeypatch)
     for name in ("coverage", "calibration"):
         run_one(name, data, out)
     result = stage(out, "calibration")
@@ -674,9 +678,10 @@ def test_frozen_shortlist_and_decision(chain) -> None:
     assert s7["months"] == len(pd.period_range("1964-01", "1992-12", freq="M")) - 2
 
 
-def test_no_stage_uses_a_value_after_1992(chain) -> None:
+def test_no_stage_uses_a_value_after_1992(chain, frames, tmp_path) -> None:
     """Every value dated after 1992-12-31 changes, and every stage file stays byte for byte the same."""
-    assert chain["w2"]["digests"] == chain["w0"]["digests"]
+    changed = make_data(perturb_after(frames, pd.Timestamp("1992-12-31")))
+    assert run_chain(changed, tmp_path / "out") == chain["w0"]["digests"]
 
 
 def test_coverage_and_calibration_compute_no_return(chain, frames, tmp_path, monkeypatch) -> None:
@@ -849,6 +854,7 @@ def test_a_short_last_close_run_is_typed_and_a_short_candidate_runs_no_engine(ch
     spy(tilt, "run_index_tilt")
     spy(crit, "screen_record")
     spy(d, "check_declaration", lambda declared, run_set, first, *rest: f"check_declaration {first}")
+    reuse_index_tilt_books(monkeypatch)
     run_one("screen", make_data(frames), out)
     assert seen["run_index_tilt"] == 2 and seen["screen_record"] == 2
     assert seen["check_declaration 1991-01"] == 2 and seen["check_declaration 1964-01"] == 4
@@ -874,6 +880,7 @@ def test_a_late_refusal_leaves_no_output_of_its_comparison_in_the_log(chain, fra
     def refused(*args, **kwargs):
         raise tilt.refuse("r4_held_count_mismatch", "a refusal after the first criteria call")
     monkeypatch.setattr(d, "r4_counts", refused)
+    reuse_index_tilt_books(monkeypatch)
     with pytest.raises(RunnerStop):
         run_one(name, make_data(frames), out)
     added = [json.loads(x) for x in (out / "run_log.jsonl").read_text().splitlines()[before:]]

@@ -30,7 +30,7 @@ from features.multiple_testing import adjust_pvalues
 from research.m4_7_universe_build import BUILD_MANIFEST, Snapshot, discovery_inputs_sha256
 
 
-pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("m5_step4")]
+pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs"), pytest.mark.xdist_group("m5_step4")]
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -128,6 +128,7 @@ def _layer_weights(paths):
     return {case: series["layer"][case]["weights"] for case in s4.CASES}, series
 
 
+@pytest.mark.xdist_group("whole_chain")
 def test_future_perturbation_whole_chain_class_weights_use_data_through_t_minus_2():
     """Prices after the last trading day of t-2 leave month t's sigma and R0, rule R1, R2 weights unchanged."""
     paths = fx.vendor_paths()

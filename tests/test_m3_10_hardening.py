@@ -12,7 +12,7 @@ from features.diagnostics import deflated_sharpe_ratio
 from features.regime import regime_switching_factor_composite
 import research.multifactor_diagnostic_mvp as m
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs")]
 
 
 def panels(n=8, assets=4):

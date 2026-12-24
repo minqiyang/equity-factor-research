@@ -32,13 +32,14 @@ from m55_bytes_support import BASE_COMMIT, module_at
 from research import m55_criteria as crit
 from research import m55_index_tilt as tilt
 from research import m55_signals as sig
+from repeated_call_support import once_per_session, reuse_index_tilt_books
 from research.m4_7_sp500_pit_rerun import RunnerStop
 from test_m55_driver import (OPEN, TRACKED, VINTAGE, Member, make_data, member_rows, month_end, perturb_after,
                              rechain, row, set_calibration, share_facts, small_members, sparse_calendar, stage,
                              to_arrow, world_frames)
 
 
-pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("m55_confirm")]
+pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs")]
 
 SPY_PERMNO = 900099
 
@@ -196,13 +197,20 @@ def quotes(long_frames, tmp_path_factory) -> w.WrdsData:
 
 
 @pytest.fixture(scope="module")
-def long_chain(long_frames, quotes, tmp_path_factory) -> dict:
+def long_chain(request, long_frames, quotes, tmp_path_factory) -> dict:
+    """``run_long_chain`` once per session; any other worker reads the same stage folder."""
+    return once_per_session(request.config, tmp_path_factory, "m55_long_chain",
+                            lambda: run_long_chain(long_frames, quotes, tmp_path_factory))
+
+
+def run_long_chain(long_frames, quotes, tmp_path_factory) -> dict:
     """The long world from the coverage counts to the check stage; amendment 3's run 2 digest is replaced by the
     world's own freeze digest."""
     folder = tmp_path_factory.mktemp("long") / "out"
     data = make_data(long_frames)
     digests, seconds = {}, {}
     with pytest.MonkeyPatch.context() as patch:
+        reuse_index_tilt_books(patch)
         for name in d.STAGES:
             if name == "confirm":
                 frozen = (folder / "shortlist_digest.txt").read_text().strip()
@@ -776,6 +784,7 @@ def test_coverage_to_freeze_give_the_results_of_the_run_2_driver(long_frames, lo
     file digest in each test B record differs, because the stage context now holds the quote manifest digest."""
     old = module_at(BASE_COMMIT, "research/m55_driver.py", "m55_driver_run2", tmp_path)
     monkeypatch.setattr(old, "TRIAL_SHA256", d.TRIAL_SHA256)
+    reuse_index_tilt_books(monkeypatch)
     data = make_data(long_frames)
     out = tmp_path / "out"
     assert old.STAGES == d.STAGES[:d.STAGES.index("freeze") + 1]
