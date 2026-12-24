@@ -112,11 +112,11 @@ re-enter this gate before acting on a different PR or changed scope.
   stabilize on the final stable current head, conduct formal review under the
   live Herdr coordination standard, the Claude-herdr card in
   `Codex/Standards/claude-herdr-coordination-standard/`. Reviewer routing, lane
-  seats, quota, and finding resolution live in its `coordinator.md` and
-  `model_bindings.json`. The reviewer is read-only on a clean root at that exact
-  head, never the producer worktree.
-- Each formal review seat runs as its bound model and writes its own report
-  file, which the coordinator reads directly (owner rules, 2026-09-28). No
+  seats, quota, and finding resolution live in its `coordinator.md`. Its model
+  and effort bindings do not apply here. The reviewer is read-only on a clean
+  root at that exact head, never the producer worktree.
+- Each formal review seat writes its own report file, which the coordinator
+  reads directly (owner rules, 2026-09-28). No
   agent of another model wraps a seat or relays its report. Sections 1 and 3 of
   `coordinator.md` say how seats and producers start, in a Herdr tab or
   headless (owner, 2026-10-09).
