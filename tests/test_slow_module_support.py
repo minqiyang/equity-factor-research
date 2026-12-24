@@ -1,7 +1,8 @@
-"""The reuse helpers of the slow modules return what the real functions return, and never hide a changed input."""
+"""The helpers of the slow modules return what the real functions return, and never hide a changed input or an error."""
 
 from __future__ import annotations
 
+import os
 from fractions import Fraction
 
 import numpy as np
@@ -9,7 +10,7 @@ import pandas as pd
 import pytest
 
 from backtest import portfolio
-from repeated_call_support import SNAPSHOTS_KEPT, reuse_engine_inputs, reuse_index_tilt_books
+from slow_module_support import SNAPSHOTS_KEPT, in_child, reuse_engine_inputs, reuse_index_tilt_books
 from research import m55_index_tilt as tilt
 
 
@@ -119,3 +120,18 @@ def test_a_book_is_reused_only_for_equal_inputs_on_the_same_engine(monkeypatch) 
     object.__setattr__(inputs, "prices", _frame())
     monkeypatch.setattr(tilt, "run_long_only_backtest", lambda *args, **kwargs: None)
     assert tilt.run_book(inputs, target, empty, empty) is not first
+
+
+def test_a_child_process_returns_its_value_and_never_hides_an_error() -> None:
+    def refuse() -> None:
+        raise portfolio.BacktestValidationError("source_axes_invalid", "refused in the child")
+
+    seen = []
+    value, error = in_child(lambda: (seen.append(1), _frame())[1]), in_child(refuse)
+    lost = in_child(lambda: os._exit(3))
+    pd.testing.assert_frame_equal(value(), _frame())
+    assert seen == []
+    with pytest.raises(RuntimeError, match="refused in the child"):
+        error()
+    with pytest.raises(EOFError):
+        lost()

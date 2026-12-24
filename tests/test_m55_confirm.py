@@ -32,7 +32,7 @@ from m55_bytes_support import BASE_COMMIT, module_at
 from research import m55_criteria as crit
 from research import m55_index_tilt as tilt
 from research import m55_signals as sig
-from repeated_call_support import once_per_session, reuse_index_tilt_books
+from slow_module_support import once_per_session, reuse_index_tilt_books
 from research.m4_7_sp500_pit_rerun import RunnerStop
 from test_m55_driver import (OPEN, TRACKED, VINTAGE, Member, make_data, member_rows, month_end, perturb_after,
                              rechain, row, set_calibration, share_facts, small_members, sparse_calendar, stage,
@@ -40,6 +40,7 @@ from test_m55_driver import (OPEN, TRACKED, VINTAGE, Member, make_data, member_r
 
 
 pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs")]
+FIXTURE_GROUPS = ("long_chain",)               # one worker runs these tests (tests/conftest.py)
 
 SPY_PERMNO = 900099
 
@@ -777,19 +778,22 @@ def test_the_three_segments_take_their_dates_from_the_calendar() -> None:
 
 # The long chain ------------------------------------------------------------------------------
 
-def test_coverage_to_freeze_give_the_results_of_the_run_2_driver(long_frames, long_chain, tmp_path,
+def test_coverage_to_freeze_give_the_results_of_the_run_2_driver(long_frames, request, tmp_path,
                                                                   monkeypatch) -> None:
     """Screen months keep SCREEN_COST_SCHEDULE with no half-spread panel, so the driver at main 8590b2e (the code of
     run 2) gives the same result in every stage from the coverage counts to the freeze. Only the calibration stage
     file digest in each test B record differs, because the stage context now holds the quote manifest digest."""
     old = module_at(BASE_COMMIT, "research/m55_driver.py", "m55_driver_run2", tmp_path)
     monkeypatch.setattr(old, "TRIAL_SHA256", d.TRIAL_SHA256)
-    reuse_index_tilt_books(monkeypatch)
     data = make_data(long_frames)
     out = tmp_path / "out"
     assert old.STAGES == d.STAGES[:d.STAGES.index("freeze") + 1]
+    with pytest.MonkeyPatch.context() as patch:
+        reuse_index_tilt_books(patch)
+        for name in old.STAGES:
+            old.run_stage(name, data, out, TRACKED, repo=d.REPO)
+    long_chain = request.getfixturevalue("long_chain")      # after the stages above: another worker may compute it
     for name in old.STAGES:
-        old.run_stage(name, data, out, TRACKED, repo=d.REPO)
         before, after = stage(out, name), stage(long_chain["folder"], name)
         if "test_b" in before:
             assert before["test_b"].pop("calibration_sha256") == (out / "calibration.sha256").read_text().strip()

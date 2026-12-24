@@ -28,7 +28,7 @@ import research.m55_wrds_loader as w
 from research import m55_criteria as crit
 from research import m55_index_tilt as tilt
 from research import m55_signals as sig
-from repeated_call_support import once_per_session, reuse_index_tilt_books
+from slow_module_support import once_per_session, reuse_index_tilt_books
 from research.m4_7_sp500_pit_rerun import RunnerStop
 
 
@@ -678,10 +678,12 @@ def test_frozen_shortlist_and_decision(chain) -> None:
     assert s7["months"] == len(pd.period_range("1964-01", "1992-12", freq="M")) - 2
 
 
-def test_no_stage_uses_a_value_after_1992(chain, frames, tmp_path) -> None:
+def test_no_stage_uses_a_value_after_1992(request, frames, tmp_path) -> None:
     """Every value dated after 1992-12-31 changes, and every stage file stays byte for byte the same."""
     changed = make_data(perturb_after(frames, pd.Timestamp("1992-12-31")))
-    assert run_chain(changed, tmp_path / "out") == chain["w0"]["digests"]
+    digests = run_chain(changed, tmp_path / "out")
+    chain = request.getfixturevalue("chain")                 # after the run above: another worker may compute it
+    assert digests == chain["w0"]["digests"]
 
 
 def test_coverage_and_calibration_compute_no_return(chain, frames, tmp_path, monkeypatch) -> None:

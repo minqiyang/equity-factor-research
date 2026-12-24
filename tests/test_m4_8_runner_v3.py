@@ -22,7 +22,7 @@ import pytest
 import m4_8_segment_support as sup
 import research.m4_7_common_support as common_support
 import research.m4_7_sp500_pit_rerun as runner
-from repeated_call_support import once_per_session
+from slow_module_support import in_child, once_per_session
 from research.m4_7_coverage_census import power_projection, prior_exposure_overlap
 
 pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs")]
@@ -68,14 +68,40 @@ def _record(patch: pytest.MonkeyPatch, log: dict) -> None:
     patch.setattr(common_support, "support_exclusions", forbidden)
 
 
+def _prepare_together(patch: pytest.MonkeyPatch, runs: list, doc: dict, log: dict) -> None:
+    """Prepare the post segment in a second process while the runner prepares the pre segment. The runner still makes
+    both calls in order; the second one gets the value and the log entries of the other process."""
+    prepare, waiting = runner.prepare_segment, []
+    registered_post = json.loads(json.dumps(doc["discovery"]["segments"][1]))
+
+    def in_order(run, registered, holdout, horizon):
+        if run is runs[0]:
+            def post():
+                seen = {key: len(entries) for key, entries in log.items()}
+                value = prepare(runs[1], registered_post, holdout, horizon)
+                return value, {key: entries[seen[key]:] for key, entries in log.items()}
+            waiting.append((in_child(post), holdout, horizon))
+            return prepare(run, registered, holdout, horizon)
+        result, *others = waiting.pop()
+        assert run is runs[1] and [registered, holdout, horizon] == [registered_post, *others]
+        value, added = result()
+        for key, entries in added.items():
+            log[key].extend(entries)
+        return value
+
+    patch.setattr(runner, "prepare_segment", in_order)
+
+
 def _run(base: Path, paths: dict[str, pd.DataFrame] | None) -> dict:
     doc = sup.registration()
     path = base / "registration.json"
     sha = write_registration(doc, path)
     log = {"engine": [], "panels": [], "composites": []}
+    runs = sup.runs(paths)
     with pytest.MonkeyPatch.context() as patch:
         _record(patch, log)
-        sidecar = runner.run_segments(sup.runs(paths), registration_path=path, registration_sha256=sha,
+        _prepare_together(patch, runs, doc, log)
+        sidecar = runner.run_segments(runs, registration_path=path, registration_sha256=sha,
                                       output_dir=base / "out", code_commit="fixture")
     trials = [json.loads(line) for line in (base / "out" / runner.TRIALS_V3).read_text().splitlines() if line]
     return {"sidecar": sidecar, "trials": trials, "log": log, "doc": doc, "path": path, "sha": sha,

@@ -1,17 +1,19 @@
-"""Reuse of repeated pure calls, and of one expensive fixture value, in the slow test modules.
+"""Reuse of repeated pure calls and of expensive fixture values, and a second process, for the slow test modules.
 
 The long synthetic runs call the engine hundreds of times on one price panel. Every call snapshots the same source
 frames and builds the same membership mask again, and the M5.5 chain runs the same capitalization-weighted book once
 for each signal set. The helpers here keep the last results of those pure functions. The key is the exact content of
 the arguments, so a changed value, label, or dtype always reaches the real function, and an exception is never kept.
-``test_repeated_call_support`` checks each helper against the real function.
+``test_slow_module_support`` checks each helper against the real function.
 """
 
 from __future__ import annotations
 
 import fcntl
 import hashlib
+import multiprocessing
 import pickle
+import traceback
 from collections import OrderedDict
 from typing import Any, Callable, Hashable
 
@@ -123,3 +125,31 @@ def once_per_session(config: pytest.Config, tmp_path_factory: pytest.TempPathFac
         value = compute()
         path.write_bytes(pickle.dumps(value))
         return value
+
+
+def in_child(compute: Callable[[], Any]) -> Callable[[], Any]:
+    """Start ``compute`` in a forked process. The returned function waits for its value; an error in
+    the child, with its traceback, is an error of the caller."""
+    context = multiprocessing.get_context("fork")
+    receiver, sender = context.Pipe(duplex=False)
+
+    def run() -> None:
+        try:
+            message = True, compute()
+        except Exception:
+            message = False, traceback.format_exc()
+        sender.send(message)
+
+    process = context.Process(target=run)
+    process.start()
+    sender.close()
+
+    def result() -> Any:
+        with receiver:
+            finished, value = receiver.recv()
+        process.join()
+        if not finished:
+            raise RuntimeError(f"the child process failed:\n{value}")
+        return value
+
+    return result
