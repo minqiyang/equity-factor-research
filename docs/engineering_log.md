@@ -12,6 +12,24 @@ This is a living engineering log for review notes, correctness audits, bug fixes
 
 ---
 
+## 2026-12-24 - CI run time
+
+- Profile of the heaviest tests at `490d49d`: 460 s of the 684 s of the M5.5 long chain were in
+  `run_long_only_backtest`, and 262 s of these captured and checked the source provenance of frames that had not
+  changed. The capitalization-weighted book of every signal set of a segment is the same book.
+- `tests/slow_module_support.py` and `tests/m55_chain_support.py` hold the helpers. Reuse keys are the content of
+  the arguments. Local times: the long chain 308 s to 31 s, the runner v3 module 192 s to 70 s, and the M4.7 rerun
+  133 s to 40 s.
+- Same results: the digests of the seven stage files of the long chain, and the result JSON, the trial JSONL, the
+  report, and the 326 logged engine calls of the runner v3 run, are equal with and without the helpers.
+- `test_m55_confirm`, `test_m55_driver`, `test_m5_step4`, `test_m5_step4b`, and `test_m4_7_sp500_pit_rerun` no
+  longer keep all their tests on one worker, and slow tests start first.
+- Runner speed differs: the unchanged multifactor and hardening tests took 288 s of CPU on one runner and 668 s on
+  another. The full run took 31 minutes on PR #315 and 19 minutes on the push of PR #316 with the same tests. With
+  the nine lanes it took 4 min 10 s (run 51535068100). `lscpu` output is now part of the CI evidence.
+- Tried and dropped: `ubuntu-24.04-arm` runners. The long serial runs were slower, and
+  `test_valid_rank_one_covariance_with_hedged_factor_exposure` got 6.8e-22 where it requires 0.0.
+
 ## 2026-12-19 - Upper bound on pandas
 
 - `pyproject.toml` now requires `pandas>=2.1,<3.1`. `uv pip compile pyproject.toml --extra dev --python-version 3.11`
