@@ -26,10 +26,9 @@ import pytest
 
 SNAPSHOTS_KEPT = 8
 MASKS_KEPT = 8
-BOOKS_KEPT = 64
 
 
-class _Recent:
+class Recent:
     """The most recently used results, at most ``size`` of them."""
 
     def __init__(self, size: int) -> None:
@@ -45,7 +44,8 @@ class _Recent:
         return self.values[key]
 
 
-def _content(*values: Any) -> bytes:
+def content(*values: Any) -> bytes:
+    """A key of the exact values. Equal values can pickle differently; that only repeats a computation."""
     return hashlib.sha256(pickle.dumps(values)).digest()
 
 
@@ -65,7 +65,7 @@ def reuse_engine_inputs(patch: pytest.MonkeyPatch) -> None:
 
     snapshot, state_digest = portfolio._snapshot_source_cells, portfolio._snapshot_state_digest
     membership = portfolio.build_pit_membership_mask
-    snapshots, digests, masks = _Recent(SNAPSHOTS_KEPT), _Recent(SNAPSHOTS_KEPT), _Recent(MASKS_KEPT)
+    snapshots, digests, masks = Recent(SNAPSHOTS_KEPT), Recent(SNAPSHOTS_KEPT), Recent(MASKS_KEPT)
 
     def snapshot_source_cells(source: pd.DataFrame) -> Any:
         key = _cells_key(source)
@@ -83,7 +83,7 @@ def reuse_engine_inputs(patch: pytest.MonkeyPatch) -> None:
 
     def build_pit_membership_mask(intervals: Any, dates: pd.DatetimeIndex, assets: list[str], *,
                                   signal_lag_periods: int = 1) -> pd.DataFrame:
-        key = _content(intervals, dates, assets, signal_lag_periods)
+        key = content(intervals, dates, assets, signal_lag_periods)
         return masks.get(key, lambda: membership(intervals, dates, assets,
                                                  signal_lag_periods=signal_lag_periods)).copy()
 
@@ -92,66 +92,9 @@ def reuse_engine_inputs(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(portfolio, "build_pit_membership_mask", build_pit_membership_mask)
 
 
-def reuse_index_tilt_books(patch: pytest.MonkeyPatch) -> None:
-    """Keep the books of ``m55_index_tilt.run_book``. Use it for the stages of one world only: a comparison of two
-    worlds, or of two code versions, needs a separate computation on each side."""
-    from research import m55_index_tilt as tilt
-
-    run_book, books = tilt.run_book, _Recent(BOOKS_KEPT)
-
-    def reused(inputs: Any, target: pd.DataFrame, events: pd.DataFrame, costs: pd.DataFrame,
-               rates: pd.DataFrame | None = None) -> Any:
-        content = _content(inputs.prices, inputs.start, inputs.end, inputs.intervals, target, events, costs, rates)
-        return books.get((tilt.run_long_only_backtest, content),
-                         lambda: run_book(inputs, target, events, costs, rates))
-
-    patch.setattr(tilt, "run_book", reused)
-
-
-def share_segment_engine_pairs(patch: pytest.MonkeyPatch, processes: int) -> None:
-    """Compute the engine pairs of one ``m55_driver.run_segment`` call in ``processes`` child processes.
-
-    The first signal set runs in the caller, so every child starts with the capitalization-weighted books of the
-    segment. ``run_segment`` still asks for the pairs in its own order, and the arguments of each request must be
-    those that the child used. Call it after ``reuse_index_tilt_books``.
-    """
-    from research import m55_driver as driver
-
-    signal_sets, engine_pair = driver.signal_sets, driver.engine_pair
-    sets: dict[str, dict[str, Any]] = {}
-    started: dict[str, tuple[tuple, Callable[[], Any]]] = {}
-
-    def recorded_sets(*args: Any) -> dict[str, dict[str, Any]]:
-        sets.clear()
-        started.clear()
-        sets.update(signal_sets(*args))
-        return dict(sets)
-
-    def shared_pair(frames: Any, signals: Any, start: Any, end: Any, period: str = "screen",
-                    half_spread: Any = None, min_valid: int | None = None) -> Any:
-        name = next((name for name, spec in sets.items() if spec["signals"] is signals), None)
-        if name is None:
-            return engine_pair(frames, signals, start, end, period, half_spread, min_valid)
-        if name in started:
-            (frames_used, *used), result = started[name]
-            assert frames_used is frames and used == [start, end, period, id(half_spread), min_valid]
-            return result()[name]
-        value = engine_pair(frames, signals, start, end, period, half_spread, min_valid)
-        rest = [other for other in sets if other != name]
-        for share in (rest[k::processes] for k in range(processes)):
-            result = _once(in_child(lambda share=share: {other: engine_pair(
-                frames, sets[other]["signals"], start, end, period, half_spread, sets[other]["min_valid"])
-                for other in share}))
-            for other in share:
-                started[other] = (frames, start, end, period, id(half_spread), sets[other]["min_valid"]), result
-        return value
-
-    patch.setattr(driver, "signal_sets", recorded_sets)
-    patch.setattr(driver, "engine_pair", shared_pair)
-
-
 @contextmanager
-def shared_book_trials(patch: pytest.MonkeyPatch, name: str, log: list, processes: int, alone: int = 0) -> Iterator[None]:
+def shared_book_trials(patch: pytest.MonkeyPatch, name: str, log: list, processes: int,
+                       alone: int = 0) -> Iterator[None]:
     """Run the book trials of one M4 runner call in ``processes`` processes; ``name`` is the trial function.
 
     The first ``alone`` calls run in the caller. Then the process forks, and each process goes on with the same loop:
@@ -225,17 +168,6 @@ def shared_book_trials(patch: pytest.MonkeyPatch, name: str, log: list, processe
             os.waitpid(child, 0)
 
 
-def _once(compute: Callable[[], Any]) -> Callable[[], Any]:
-    kept: list[Any] = []
-
-    def result() -> Any:
-        if not kept:
-            kept.append(compute())
-        return kept[0]
-
-    return result
-
-
 def once_per_session(config: pytest.Config, tmp_path_factory: pytest.TempPathFactory, name: str,
                      compute: Callable[[], Any]) -> Any:
     """Compute ``name`` once per xdist session; every other worker loads its exact pickle.
@@ -275,9 +207,11 @@ def in_child(compute: Callable[[], Any]) -> Callable[[], Any]:
     sender.close()
 
     def result() -> Any:
-        with receiver:
-            finished, value = receiver.recv()
-        process.join()
+        try:
+            with receiver:
+                finished, value = receiver.recv()
+        finally:
+            process.join()
         if not finished:
             raise RuntimeError(f"the child process failed:\n{value}")
         return value

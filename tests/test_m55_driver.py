@@ -25,10 +25,11 @@ import pytest
 
 import research.m55_driver as d
 import research.m55_wrds_loader as w
+from m55_chain_support import reuse_index_tilt_books
 from research import m55_criteria as crit
 from research import m55_index_tilt as tilt
 from research import m55_signals as sig
-from slow_module_support import once_per_session, reuse_index_tilt_books
+from slow_module_support import once_per_session
 from research.m4_7_sp500_pit_rerun import RunnerStop
 
 

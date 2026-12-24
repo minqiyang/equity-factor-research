@@ -10,11 +10,8 @@ import pandas as pd
 import pytest
 
 from backtest import portfolio
-from slow_module_support import (SNAPSHOTS_KEPT, in_child, reuse_engine_inputs, reuse_index_tilt_books,
-                                 share_segment_engine_pairs, shared_book_trials)
+from slow_module_support import SNAPSHOTS_KEPT, in_child, reuse_engine_inputs, shared_book_trials
 from research import m4_7_sp500_pit_rerun as runner
-from research import m55_driver as driver
-from research import m55_index_tilt as tilt
 
 
 DATES = pd.bdate_range("2020-01-01", periods=6, name="date")
@@ -97,34 +94,6 @@ def test_the_reused_membership_mask_is_a_separate_copy_and_keeps_every_refusal(m
             portfolio.build_pit_membership_mask(intervals, DATES, ["a", "x"], signal_lag_periods=1)
 
 
-def test_a_book_is_reused_only_for_equal_inputs_on_the_same_engine(monkeypatch) -> None:
-    calls = []
-
-    def run_book(inputs, target, events, costs, rates=None):
-        calls.append(rates)
-        return object()
-
-    monkeypatch.setattr(tilt, "run_book", run_book)
-    reuse_index_tilt_books(monkeypatch)
-    empty = pd.DataFrame()
-    inputs = tilt.TiltInputs.__new__(tilt.TiltInputs)
-    for name, value in {"prices": _frame(), "start": DATES[0], "end": DATES[-1], "intervals": empty}.items():
-        object.__setattr__(inputs, name, value)
-    target = _frame().iloc[2:4]
-    first = tilt.run_book(inputs, target, empty, empty)
-    assert tilt.run_book(inputs, target.copy(), empty, empty) is first and len(calls) == 1
-    changes = [(inputs, target * 2.0, empty, empty, None), (inputs, target, target, empty, None),
-               (inputs, target, empty, target, None), (inputs, target, empty, empty, target)]
-    for change in changes:
-        assert tilt.run_book(*change) is not first
-    object.__setattr__(inputs, "prices", _frame() + 1.0)
-    assert tilt.run_book(inputs, target, empty, empty) is not first
-    assert len(calls) == 2 + len(changes)
-    object.__setattr__(inputs, "prices", _frame())
-    monkeypatch.setattr(tilt, "run_long_only_backtest", lambda *args, **kwargs: None)
-    assert tilt.run_book(inputs, target, empty, empty) is not first
-
-
 def test_a_child_process_returns_its_value_and_never_hides_an_error() -> None:
     def refuse() -> None:
         raise portfolio.BacktestValidationError("source_axes_invalid", "refused in the child")
@@ -138,29 +107,6 @@ def test_a_child_process_returns_its_value_and_never_hides_an_error() -> None:
         error()
     with pytest.raises(EOFError):
         lost()
-
-
-def test_shared_engine_pairs_are_those_of_the_same_arguments(monkeypatch) -> None:
-    here, frames, spread = os.getpid(), {"primary": _frame()}, _frame()
-    sets = {name: {"signals": {"primary": name}, "min_valid": k} for k, name in enumerate("ABCDEF")}
-
-    def engine_pair(frames, signals, start, end, period="screen", half_spread=None, min_valid=None):
-        return {"set": signals["primary"], "span": (start, end, period), "min_valid": min_valid,
-                "sum": float((frames["primary"] + half_spread).sum().sum()), "process": os.getpid()}
-
-    monkeypatch.setattr(driver, "signal_sets", lambda *args: sets)
-    monkeypatch.setattr(driver, "engine_pair", engine_pair)
-    share_segment_engine_pairs(monkeypatch, processes=2)
-    for span in ((1, 2), (3, 4)):                       # a second segment starts again
-        for name, spec in driver.signal_sets().items():
-            args = frames, spec["signals"], *span, "confirm", spread, spec["min_valid"]
-            found = driver.engine_pair(*args)
-            assert (found.pop("process") == here) == (name == "A")
-            assert found == {k: v for k, v in engine_pair(*args).items() if k != "process"}
-    with pytest.raises(AssertionError):
-        driver.engine_pair(frames, sets["B"]["signals"], 9, 9, "confirm", spread, 1)
-    other = {"primary": "Z"}
-    assert driver.engine_pair(frames, other, 1, 2, "confirm", spread, 0)["process"] == here
 
 
 def test_shared_book_trials_keep_the_order_the_log_and_the_errors_of_one_process(monkeypatch, tmp_path) -> None:

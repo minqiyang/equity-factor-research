@@ -21,7 +21,8 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CI_WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "ci.yml"
 CHANGE_SCOPE_SCRIPT = PROJECT_ROOT / "scripts" / "ci_change_scope.py"
-SLOW_LANES = ["m55-confirm", "m55-driver", "m5-m4-chains", "runner-v3", "m4-rerun", "diagnostics"]
+SLOW_LANES = ["m55-confirm", "m55-driver", "m5-step4", "runner-v3", "m4-rerun", "multifactor",
+              "hardening"]
 LANES = [*SLOW_LANES, "engine", "core"]      # engine and core also run in docs-only mode, without the slow tests
 SLOW_PYTESTMARK = re.compile(r"^pytestmark = (pytest\.mark\.slow|\[pytest\.mark\.slow, [^\n]+\])$", re.M)
 
@@ -60,7 +61,6 @@ def test_ci_runs_only_committed_synthetic_fixtures() -> None:
     assert '"${selection[@]}"' in workflow
     assert "--ignore=tests/test_multifactor_diagnostic_mvp.py" in workflow
     assert "--ignore=tests/test_m3_10_hardening.py" in workflow
-    assert "selection=(tests/test_multifactor_diagnostic_mvp.py tests/test_m3_10_hardening.py)" in workflow
     assert "name: ci-evidence-${{ matrix.lane }}-" in workflow
     gate = workflow.split("\n  validation:\n", 1)[1]
     assert "needs: [test-lanes]" in gate

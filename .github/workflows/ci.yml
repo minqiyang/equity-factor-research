@@ -34,10 +34,10 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 9
       matrix:
-        # Eight disjoint shards; tests/test_ci_workflow.py checks that each test file runs in exactly one.
-        lane: [m55-confirm, m55-driver, m5-m4-chains, runner-v3, m4-rerun, diagnostics, engine, core]
+        # Nine disjoint shards; tests/test_ci_workflow.py checks that each test file runs in exactly one.
+        lane: [m55-confirm, m55-driver, m5-step4, runner-v3, m4-rerun, multifactor, hardening, engine, core]
     # Repository tests use committed synthetic fixtures only.
     # This job is not result-bearing and does not read a private panel.
 
@@ -83,6 +83,7 @@ jobs:
           python -m pip freeze --all > "$RUNNER_TEMP/ci-evidence/dependencies.txt"
           # Plain nproc honors OMP_NUM_THREADS=1; --all reports the runner vCPU count.
           nproc --all > "$RUNNER_TEMP/ci-evidence/cpus.txt"
+          lscpu >> "$RUNNER_TEMP/ci-evidence/cpus.txt"
           free -m > "$RUNNER_TEMP/ci-evidence/memory-start.txt"
           python -m threadpoolctl -i numpy scipy sklearn > "$RUNNER_TEMP/ci-evidence/threadpools.json"
 
@@ -114,8 +115,8 @@ jobs:
             m55-driver)
               selection=(tests/test_m55_driver.py)
               ;;
-            m5-m4-chains)
-              selection=(tests/test_m5_step4.py tests/test_m5_step4b.py tests/test_m4_8_integration_v3.py)
+            m5-step4)
+              selection=(tests/test_m5_step4.py tests/test_m5_step4b.py)
               ;;
             runner-v3)
               selection=(tests/test_m4_8_runner_v3.py)
@@ -123,8 +124,11 @@ jobs:
             m4-rerun)
               selection=(tests/test_m4_7_sp500_pit_rerun.py)
               ;;
-            diagnostics)
-              selection=(tests/test_multifactor_diagnostic_mvp.py tests/test_m3_10_hardening.py)
+            multifactor)
+              selection=(tests/test_multifactor_diagnostic_mvp.py)
+              ;;
+            hardening)
+              selection=(tests/test_m3_10_hardening.py tests/test_m4_8_integration_v3.py)
               ;;
             engine)
               selection=(tests/test_m55_index_tilt.py

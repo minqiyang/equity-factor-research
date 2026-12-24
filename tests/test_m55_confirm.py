@@ -29,10 +29,12 @@ import research.m55_confirm_report as rep3
 import research.m55_driver as d
 import research.m55_wrds_loader as w
 from m55_bytes_support import BASE_COMMIT, module_at
+from m55_chain_support import (reuse_index_tilt_books, reuse_rebalance_members, share_segment_engine_pairs,
+                               start_check_segments_early)
 from research import m55_criteria as crit
 from research import m55_index_tilt as tilt
 from research import m55_signals as sig
-from slow_module_support import once_per_session, reuse_index_tilt_books, share_segment_engine_pairs
+from slow_module_support import once_per_session
 from research.m4_7_sp500_pit_rerun import RunnerStop
 from test_m55_driver import (OPEN, TRACKED, VINTAGE, Member, make_data, member_rows, month_end, perturb_after,
                              rechain, row, set_calibration, share_facts, small_members, sparse_calendar, stage,
@@ -212,7 +214,9 @@ def run_long_chain(long_frames, quotes, tmp_path_factory) -> dict:
     digests, seconds = {}, {}
     with pytest.MonkeyPatch.context() as patch:
         reuse_index_tilt_books(patch)
-        share_segment_engine_pairs(patch, processes=4)
+        reuse_rebalance_members(patch)
+        share_segment_engine_pairs(patch, processes=3)
+        start_check_segments_early(patch)
         for name in d.STAGES:
             if name == "confirm":
                 frozen = (folder / "shortlist_digest.txt").read_text().strip()
