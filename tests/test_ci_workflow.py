@@ -21,8 +21,8 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CI_WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "ci.yml"
 CHANGE_SCOPE_SCRIPT = PROJECT_ROOT / "scripts" / "ci_change_scope.py"
-SLOW_LANES = ["m55-confirm", "m55-driver", "m5-step4", "runner-v3", "m4-rerun", "multifactor",
-              "hardening"]
+SLOW_LANES = ["m55-confirm", "m55-driver", "m5-step4", "runner-v3", "runner-v3-poison-a", "runner-v3-poison-b",
+              "m4-rerun", "multifactor", "hardening"]
 LANES = [*SLOW_LANES, "engine", "core"]      # engine and core also run in docs-only mode, without the slow tests
 SLOW_PYTESTMARK = re.compile(r"^pytestmark = (pytest\.mark\.slow|\[pytest\.mark\.slow, [^\n]+\])$", re.M)
 
@@ -31,6 +31,10 @@ def _lane_selections(workflow: str) -> dict[str, list[str]]:
     cases = workflow.split('case "$CI_LANE" in\n', 1)[1].split("\n          esac\n", 1)[0]
     return {lane: words.split() for lane, words
             in re.findall(r"^ +([a-z0-9-]+)\)\n +selection=\(([^)]*)\)", cases, re.M)}
+
+
+def _matrix_lanes(workflow: str) -> list[str]:
+    return re.split(r",\s+", workflow.split("        lane:\n          [", 1)[1].split("]", 1)[0])
 
 
 def _step_script(name: str) -> str:
@@ -54,7 +58,7 @@ def test_ci_runs_only_committed_synthetic_fixtures() -> None:
     assert "-n auto --dist loadgroup" in workflow
     assert "-n 2" not in workflow
     assert "--max-worker-restart=0" in workflow
-    assert f"lane: [{', '.join(LANES)}]" in workflow
+    assert _matrix_lanes(workflow) == LANES
     assert "fail-fast: false" in workflow
     assert f"max-parallel: {len(LANES)}" in workflow
     assert "shell: bash" in workflow
@@ -93,8 +97,7 @@ def test_ci_runs_only_committed_synthetic_fixtures() -> None:
 def test_ci_lanes_run_every_test_file_exactly_once() -> None:
     workflow = CI_WORKFLOW.read_text(encoding="utf-8")
     selections = _lane_selections(workflow)
-    matrix = workflow.split("        lane: [", 1)[1].split("]", 1)[0].split(", ")
-    assert list(selections) == matrix == LANES
+    assert list(selections) == _matrix_lanes(workflow) == LANES
     core = selections.pop("core")
     assert core[0] == "tests" and all(word.startswith("--ignore=") for word in core[1:])
     ignored = [word.removeprefix("--ignore=") for word in core[1:]]

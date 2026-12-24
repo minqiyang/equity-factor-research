@@ -34,10 +34,12 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 9
+      max-parallel: 11
       matrix:
-        # Nine disjoint shards; tests/test_ci_workflow.py checks that each test file runs in exactly one.
-        lane: [m55-confirm, m55-driver, m5-step4, runner-v3, m4-rerun, multifactor, hardening, engine, core]
+        # Eleven disjoint shards; tests/test_ci_workflow.py checks that each test file runs in exactly one.
+        lane:
+          [m55-confirm, m55-driver, m5-step4, runner-v3, runner-v3-poison-a, runner-v3-poison-b, m4-rerun,
+           multifactor, hardening, engine, core]
     # Repository tests use committed synthetic fixtures only.
     # This job is not result-bearing and does not read a private panel.
 
@@ -119,6 +121,12 @@ jobs:
             runner-v3)
               selection=(tests/test_m4_8_runner_v3.py)
               ;;
+            runner-v3-poison-a)
+              selection=(tests/test_m4_8_runner_v3_poison_a.py)
+              ;;
+            runner-v3-poison-b)
+              selection=(tests/test_m4_8_runner_v3_poison_b.py)
+              ;;
             m4-rerun)
               selection=(tests/test_m4_7_sp500_pit_rerun.py)
               ;;
@@ -144,6 +152,8 @@ jobs:
                 --ignore=tests/test_m5_step4.py
                 --ignore=tests/test_m5_step4b.py
                 --ignore=tests/test_m4_8_runner_v3.py
+                --ignore=tests/test_m4_8_runner_v3_poison_a.py
+                --ignore=tests/test_m4_8_runner_v3_poison_b.py
                 --ignore=tests/test_m4_7_sp500_pit_rerun.py
                 --ignore=tests/test_m4_8_integration_v3.py
                 --ignore=tests/test_multifactor_diagnostic_mvp.py

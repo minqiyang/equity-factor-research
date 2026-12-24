@@ -1,9 +1,9 @@
 """M4.8 Stage B runner oracles on synthetic segments (plan 4.1, 4.9, 6, 8.1).
 
 T-REG3-1..6, T-RET3-2, T-GATE3, T-CAUSAL-5, T-SEG-4..7, T-SEAL-BR-2..3, T-EXP-1..2.
-The module fixtures run ``run_segments`` twice on the committed synthetic
-segments (``tests/m4_8_segment_support.py``): once as built and once with every
-post-side value replaced. No test opens a network connection or reads private
+The module fixture runs ``run_segments`` on the committed synthetic segments
+(``tests/m4_8_segment_support.py``). T-SEG-7 is in ``test_m4_8_runner_v3_poison_a``
+and ``test_m4_8_runner_v3_poison_b``. No test opens a network connection or reads private
 data.
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import itertools
 import json
 from datetime import date
 from pathlib import Path
@@ -92,7 +93,20 @@ def _prepare_together(patch: pytest.MonkeyPatch, runs: list, doc: dict, log: dic
     patch.setattr(runner, "prepare_segment", in_order)
 
 
-def _run(base: Path, paths: dict[str, pd.DataFrame] | None) -> dict:
+def _keep_half(patch: pytest.MonkeyPatch, half: int) -> None:
+    """Compute every second factor and cost case; a trial of the other half is recorded as failed."""
+    trial, calls = runner.segment_book_trial, itertools.count(-1)       # -1 is the equal-weight benchmark
+
+    def kept(book, *args, **kwargs):
+        call = next(calls)
+        if call < 0 or call // 2 % 2 == half:
+            return trial(book, *args, **kwargs)
+        return runner._failure(ValueError("a book trial of the other half")), None
+
+    patch.setattr(runner, "segment_book_trial", kept)
+
+
+def _run(base: Path, paths: dict[str, pd.DataFrame] | None, half: int | None = None, processes: int = 2) -> dict:
     doc = sup.registration()
     path = base / "registration.json"
     sha = write_registration(doc, path)
@@ -102,7 +116,9 @@ def _run(base: Path, paths: dict[str, pd.DataFrame] | None) -> dict:
         _record(patch, log)
         _prepare_together(patch, runs, doc, log)
         # The equal-weight benchmark is the first trial; every other trial reads its returns.
-        with shared_book_trials(patch, "segment_book_trial", log["engine"], processes=2, alone=1):
+        with shared_book_trials(patch, "segment_book_trial", log["engine"], processes, alone=1):
+            if half is not None:
+                _keep_half(patch, half)
             sidecar = runner.run_segments(runs, registration_path=path, registration_sha256=sha,
                                           output_dir=base / "out", code_commit="fixture")
     trials = [json.loads(line) for line in (base / "out" / runner.TRIALS_V3).read_text().splitlines() if line]
@@ -114,22 +130,9 @@ def _run(base: Path, paths: dict[str, pd.DataFrame] | None) -> dict:
 def e2e(request, tmp_path_factory):
     """The clean run, computed once per session and loaded by any other worker.
 
-    Under ``--dist loadgroup`` the ``v3_clean`` group computes this run on one worker
-    while the ``v3_poisoned`` group computes ``poisoned`` on the other.
     """
     return once_per_session(request.config, tmp_path_factory, "m4_8_runner_v3_e2e",
-                            lambda: _run(tmp_path_factory.mktemp("v3_clean"), None))
-
-
-@pytest.fixture(scope="module")
-def poisoned(tmp_path_factory):
-    """Every post-side value replaced by another valid path; the pre side is unchanged."""
-    paths = sup.vendor_paths()
-    other = sup.vendor_paths(seed=99)
-    post = slice(sup.ROW_END, None)
-    for field in paths:
-        paths[field].iloc[post] = other[field].iloc[post].to_numpy()
-    return _run(tmp_path_factory.mktemp("v3_poisoned"), paths)
+                            lambda: _run(tmp_path_factory.mktemp("v3_clean"), None, processes=4))
 
 
 # ---------------------------------------------------------------- end to end
@@ -201,32 +204,6 @@ def test_t_seg_6_one_composite_builder_call_per_segment(e2e):
             months = trial["finite_pair_count_by_month"]
             first_post = sup.CAL[sup.POST.first_reset_row].date().isoformat()
             assert first_post in months  # the post segment's composites restart at its own first reset
-
-
-def _pre_parts(run: dict) -> dict:
-    parts = {"labels": run["sidecar"]["labels"]["pre"]}
-    for trial in run["trials"]:
-        key = f"{trial['factor_id']}|{trial['hypothesis']}|{trial['book']}|{trial['cost_case']}"
-        if trial["hypothesis"] == "rank_ic_mean" and "segment_id_by_month" in trial:  # pooled status spans both
-            pre_months = {d for d, s in trial["segment_id_by_month"].items() if s == "pre"}
-            parts[key] = ({d: v for d, v in trial["finite_pair_count_by_month"].items() if d in pre_months},
-                          trial["descriptive"]["per_segment"]["pre"],
-                          {d: v for d, v in trial["coverage_loss"]["by_month"].items() if d in pre_months})
-        elif trial["status"] == "evaluated":
-            parts[key] = trial["segments"]["pre"]
-        else:
-            parts[key] = trial["status"]
-    parts["ew"] = run["sidecar"]["benchmarks"]["equal_weight_pit"]["segments"]["pre"]
-    return parts
-
-
-@pytest.mark.xdist_group("v3_poisoned")
-def test_t_seg_7_poisoning_one_side_leaves_the_other_segment_byte_identical(poisoned, e2e):
-    clean, dirty = _pre_parts(e2e), _pre_parts(poisoned)
-    assert json.dumps(clean, sort_keys=True) == json.dumps(dirty, sort_keys=True)
-    post_clean = e2e["sidecar"]["benchmarks"]["equal_weight_pit"]["segments"]["post"]
-    post_dirty = poisoned["sidecar"]["benchmarks"]["equal_weight_pit"]["segments"]["post"]
-    assert post_clean != post_dirty  # the poison reached the post segment
 
 
 @pytest.mark.xdist_group("v3_clean")
