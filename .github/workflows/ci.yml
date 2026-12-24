@@ -30,7 +30,7 @@ defaults:
 jobs:
   test-lanes:
     name: Tests (${{ matrix.lane }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -83,6 +83,7 @@ jobs:
           python -m pip freeze --all > "$RUNNER_TEMP/ci-evidence/dependencies.txt"
           # Plain nproc honors OMP_NUM_THREADS=1; --all reports the runner vCPU count.
           nproc --all > "$RUNNER_TEMP/ci-evidence/cpus.txt"
+          lscpu >> "$RUNNER_TEMP/ci-evidence/cpus.txt"
           free -m > "$RUNNER_TEMP/ci-evidence/memory-start.txt"
           python -m threadpoolctl -i numpy scipy sklearn > "$RUNNER_TEMP/ci-evidence/threadpools.json"
 
