@@ -52,8 +52,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: pyproject.toml
 
       - name: Classify changed files
         id: scope
@@ -72,8 +70,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install --prefer-binary -e ".[dev]"
+          python -m pip install uv
+          uv pip install --system -e ".[dev]"
 
       - name: Record validation environment
         run: |
@@ -128,7 +126,7 @@ jobs:
               selection=(tests/test_multifactor_diagnostic_mvp.py)
               ;;
             hardening)
-              selection=(tests/test_m3_10_hardening.py tests/test_m4_8_integration_v3.py)
+              selection=(tests/test_m3_10_hardening.py tests/test_m4_8_integration_v3.py tests/test_m55_segment_end.py)
               ;;
             engine)
               selection=(tests/test_m55_index_tilt.py
@@ -141,6 +139,7 @@ jobs:
             core)
               selection=(tests
                 --ignore=tests/test_m55_confirm.py
+                --ignore=tests/test_m55_segment_end.py
                 --ignore=tests/test_m55_driver.py
                 --ignore=tests/test_m5_step4.py
                 --ignore=tests/test_m5_step4b.py
