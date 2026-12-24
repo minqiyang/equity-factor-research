@@ -22,7 +22,7 @@ import pytest
 import m4_8_segment_support as sup
 import research.m4_7_common_support as common_support
 import research.m4_7_sp500_pit_rerun as runner
-from slow_module_support import in_child, once_per_session
+from slow_module_support import in_child, once_per_session, shared_book_trials
 from research.m4_7_coverage_census import power_projection, prior_exposure_overlap
 
 pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs")]
@@ -101,8 +101,10 @@ def _run(base: Path, paths: dict[str, pd.DataFrame] | None) -> dict:
     with pytest.MonkeyPatch.context() as patch:
         _record(patch, log)
         _prepare_together(patch, runs, doc, log)
-        sidecar = runner.run_segments(runs, registration_path=path, registration_sha256=sha,
-                                      output_dir=base / "out", code_commit="fixture")
+        # The equal-weight benchmark is the first trial; every other trial reads its returns.
+        with shared_book_trials(patch, "segment_book_trial", log["engine"], processes=2, alone=1):
+            sidecar = runner.run_segments(runs, registration_path=path, registration_sha256=sha,
+                                          output_dir=base / "out", code_commit="fixture")
     trials = [json.loads(line) for line in (base / "out" / runner.TRIALS_V3).read_text().splitlines() if line]
     return {"sidecar": sidecar, "trials": trials, "log": log, "doc": doc, "path": path, "sha": sha,
             "report": (base / "out" / runner.REPORT_V3).read_text()}

@@ -25,6 +25,7 @@ from data.parquet_loader import load_eod_cohort_panels
 from fixtures.m4_7 import runner_scenario as scenario
 from m4_7_snapshot_support import Harness
 from research.m4_7_universe_build import DATA_DIR_ENV
+from slow_module_support import shared_book_trials
 from research.m4_7_common_support import (
     common_support_schedule,
     ic_month_set,
@@ -94,7 +95,7 @@ def e2e(pipeline):
     """One full rerun of the fixture universe with every engine call recorded."""
     calls: list[dict] = []
     out = pipeline["base"] / "out"
-    with pytest.MonkeyPatch.context() as engines:
+    with pytest.MonkeyPatch.context() as engines, shared_book_trials(engines, "book_trial", calls, processes=4):
         _record_engine_calls(engines, calls)
         sidecar = runner.run_rerun(pipeline["snapshot"], registration_path=pipeline["registration_path"],
                                    registration_sha256=pipeline["sha"], output_dir=out,

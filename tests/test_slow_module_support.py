@@ -10,7 +10,10 @@ import pandas as pd
 import pytest
 
 from backtest import portfolio
-from slow_module_support import SNAPSHOTS_KEPT, in_child, reuse_engine_inputs, reuse_index_tilt_books
+from slow_module_support import (SNAPSHOTS_KEPT, in_child, reuse_engine_inputs, reuse_index_tilt_books,
+                                 share_segment_engine_pairs, shared_book_trials)
+from research import m4_7_sp500_pit_rerun as runner
+from research import m55_driver as driver
 from research import m55_index_tilt as tilt
 
 
@@ -135,3 +138,59 @@ def test_a_child_process_returns_its_value_and_never_hides_an_error() -> None:
         error()
     with pytest.raises(EOFError):
         lost()
+
+
+def test_shared_engine_pairs_are_those_of_the_same_arguments(monkeypatch) -> None:
+    here, frames, spread = os.getpid(), {"primary": _frame()}, _frame()
+    sets = {name: {"signals": {"primary": name}, "min_valid": k} for k, name in enumerate("ABCDEF")}
+
+    def engine_pair(frames, signals, start, end, period="screen", half_spread=None, min_valid=None):
+        return {"set": signals["primary"], "span": (start, end, period), "min_valid": min_valid,
+                "sum": float((frames["primary"] + half_spread).sum().sum()), "process": os.getpid()}
+
+    monkeypatch.setattr(driver, "signal_sets", lambda *args: sets)
+    monkeypatch.setattr(driver, "engine_pair", engine_pair)
+    share_segment_engine_pairs(monkeypatch, processes=2)
+    for span in ((1, 2), (3, 4)):                       # a second segment starts again
+        for name, spec in driver.signal_sets().items():
+            args = frames, spec["signals"], *span, "confirm", spread, spec["min_valid"]
+            found = driver.engine_pair(*args)
+            assert (found.pop("process") == here) == (name == "A")
+            assert found == {k: v for k, v in engine_pair(*args).items() if k != "process"}
+    with pytest.raises(AssertionError):
+        driver.engine_pair(frames, sets["B"]["signals"], 9, 9, "confirm", spread, 1)
+    other = {"primary": "Z"}
+    assert driver.engine_pair(frames, other, 1, 2, "confirm", spread, 0)["process"] == here
+
+
+def test_shared_book_trials_keep_the_order_the_log_and_the_errors_of_one_process(monkeypatch, tmp_path) -> None:
+    owner, log, recorded = os.getpid(), [], tmp_path / "trials"
+
+    def trial(book, k, *, cost, boundary=None):
+        log.append((book, k))
+        if k == 5:
+            raise runner.RunnerStop("refused_trial", "trial 5")
+        return {"value": k * cost["bps"], "process": os.getpid()}, None
+
+    def loop(cost: dict, last: int) -> list:
+        found = [runner.book_trial("benchmark", -1, cost=cost)[0]]
+        for k in range(last):
+            found.append(runner.book_trial("long_only", k, cost=cost, boundary=str(k))[0])
+            runner._Trials.add(None, found[-1])
+        return found + [runner._summarize_families()]
+
+    monkeypatch.setattr(runner, "book_trial", trial)
+    monkeypatch.setattr(runner, "_summarize_families", lambda: os.getpid())
+    monkeypatch.setattr(runner._Trials, "add", lambda self, fields: recorded.open("a").write(f"{fields['value']}\n"))
+    with pytest.MonkeyPatch.context() as patch, shared_book_trials(patch, "book_trial", log, processes=3, alone=1):
+        *found, end = loop({"bps": 2}, 5)
+    assert [item["value"] for item in found] == [-2, 0, 2, 4, 6, 8] and end == owner
+    assert [item["process"] == owner for item in found] == [True, True, False, False, True, False]
+    assert log == [("benchmark", -1), *(("long_only", k) for k in range(5))]
+    assert recorded.read_text().split() == ["0", "2", "4", "6", "8"]
+    with pytest.raises(runner.RunnerStop) as caught, pytest.MonkeyPatch.context() as patch, shared_book_trials(
+            patch, "book_trial", log, processes=3, alone=1):
+        loop({"bps": 2}, 8)
+    assert caught.value.reason == "refused_trial" and os.getpid() == owner
+    with pytest.raises(ChildProcessError):                # every child has ended
+        os.waitpid(-1, os.WNOHANG)
