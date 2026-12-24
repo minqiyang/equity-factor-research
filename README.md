@@ -18,7 +18,7 @@ The method is the point. Each choice that could flatter a result is fixed in wri
 - **Two benchmarks at once.** The tilt must beat SPY and our own copy of the index, so a win has to come from the factors.
 - **Real costs.** A dated cost schedule, a floor at the real CRSP half-spread in the test periods, and every result again at twice the cost.
 - **Every run on the record.** Failed and refused runs stay in the ledger, and Holm and Benjamini-Yekutieli corrections cover every tested variant of the trial.
-- **Built by AI agents under review.** Real-data code gets reviewers from two model families, and CI runs 4,117 tests.
+- **Built by AI agents under review.** Real-data code gets reviewers from two model families, and CI runs 4,146 tests.
 
 ## How a result is earned
 
@@ -123,7 +123,7 @@ Twelve research-safety rules, R1 to R12 in [AGENTS.md](AGENTS.md), run through e
 
 AI agents write and review most of the code under the owner's written rules, and the owner sets goals, money, and data access. Agents build and test on synthetic data. Real-data code that computes signals, returns, identity, costs, or statistics gets two reviewers from different model families, and other code gets one. Each merge lands on the exact commit that was reviewed, with every material finding fixed or ruled on by the owner.
 
-CI runs the 4,117-test suite in four parallel lanes, then checks that the tests left every tracked file unchanged. Other tests keep this repository in English, keep private paths out of it, and pin six phrases on this page to the real scope.
+CI runs the 4,146-test suite in four parallel lanes, then checks that the tests left every tracked file unchanged. Other tests keep this repository in English, keep private paths out of it, and pin seven phrases on this page to the real scope.
 
 ## Run it
 
@@ -161,7 +161,7 @@ The public research path uses local files and committed fixtures. The real-data 
 
 ## Scope
 
-Every result here is a simulation at the evidence ceiling `DIAGNOSTIC_ONLY`. The [point-in-time data methodology contract](docs/point_in_time_data_methodology_contract.md) sets the rules for manifests, universe, corporate actions, fields, privacy, and holdout access. Stage 3 contract acceptance is methodology-process evidence. Plotting is a placeholder module, and scripts in `assets/readme/source/` draw the images on this page.
+Every result here is a simulation at the evidence ceiling `DIAGNOSTIC_ONLY`. The [point-in-time data methodology contract](docs/point_in_time_data_methodology_contract.md) sets the rules for manifests, universe, corporate actions, fields, privacy, and holdout access. Stage 3 contract acceptance is methodology-process evidence. The confirm statistics use 154 of the 254 confirm months. Price gaps in two held positions blank 2003-03 to 2011-09, except 2006-11 to 2007-01. Plotting is a placeholder module, and scripts in `assets/readme/source/` draw the images on this page.
 
 ## License
 
