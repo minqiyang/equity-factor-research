@@ -15,6 +15,31 @@ investment performance.
 
 ---
 
+## 2026-12-24 - The Standard's Model Bindings Do Not Apply Here
+
+Context:
+
+- `AGENTS.md` and the controller sent dispatch to the coordination standard's `model_bindings.json`, which sets
+  the model and effort of each producer and review seat.
+
+Decision:
+
+- The model and effort bindings of the standard do not apply to this repository, and it sets none of its own.
+  This replaces the `model_bindings.json` reference and the "runs as its bound model" rule of 2026-10-09.
+- Dispatch, lanes, review seats, the materiality test, and the failure limit still follow `coordinator.md`.
+
+Consequences:
+
+- The model and effort of a session are chosen when it starts.
+- Two formal seats still come from different model families where `AGENTS.md` requires it. Each seat still writes
+  its own report, and no agent of another model wraps a seat or relays its report.
+
+Follow-up:
+
+- None.
+
+---
+
 ## 2026-10-11 - Docs-Only Pull Requests Skip the Slow Test Modules
 
 Context:

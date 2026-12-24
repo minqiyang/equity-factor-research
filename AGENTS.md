@@ -10,9 +10,9 @@ stock-selection program. Procedures and review rules live in
 `AUTHORITY.md`, product direction in `docs/north_star.md`, and the latest
 checkpoint in `docs/current_handoff.md`. The Claude-herdr coordination
 standard in `Codex/Standards/claude-herdr-coordination-standard/`
-(`coordinator.md` and `model_bindings.json`) owns dispatch, review seats, and
-model bindings; do not copy them here, and do not load
-`Codex/Standards/archive/`.
+(`coordinator.md`) owns dispatch and review seats; do not copy it here, and do
+not load `Codex/Standards/archive/`. Its model and effort bindings do not apply
+to this repository.
 
 ## Authority And Scope
 
