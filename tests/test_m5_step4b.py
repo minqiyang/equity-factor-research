@@ -31,7 +31,7 @@ from data.public_factors import PublicDataRefusal
 from data.sec_edgar import COMPANYFACTS_URL
 
 
-pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("m5_step4b")]
+pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs"), pytest.mark.xdist_group("m5_step4b")]
 REPO_ROOT = Path(__file__).resolve().parents[1]
 # The step 4 synthetic outputs before the step 4b parameterization (base `aad02a0`): the summary as sorted JSON text,
 # and the report rendered from the in-memory summary (`STEP4_REPORT`). The regression tests compare the recomputed
@@ -633,6 +633,7 @@ def _same_line(got: str, want: str) -> bool:
                and abs(float(g) - float(w)) <= 1.5 * 10.0 ** -len(w.split(".")[1]) for g, w in pairs)
 
 
+@pytest.mark.xdist_group("step4_regression")
 def test_step4_regression_matches_the_pre_change_golden(step4_live):
     """The parameterized step 4 reproduces its pre-change synthetic summary within the float bound; the golden is that
     summary byte for byte, and the report rendered from the stored golden keeps its pin."""
@@ -644,6 +645,7 @@ def test_step4_regression_matches_the_pre_change_golden(step4_live):
     assert hashlib.sha256(report.encode()).hexdigest() == STEP4_GOLDEN_MD_SHA256
 
 
+@pytest.mark.xdist_group("step4_regression")
 def test_step4_live_report_matches_the_pre_change_report(step4_live):
     """The report rendered from the recomputed summary equals the pre-change live report (byte pin `c915eab5`) line
     for line, up to one unit in the last printed place of a decimal number."""
@@ -652,6 +654,7 @@ def test_step4_live_report_matches_the_pre_change_report(step4_live):
     assert _report_differences(s4.render_report({**step4_live, "unpriced": {}}), want) == []
 
 
+@pytest.mark.xdist_group("step4_regression")
 def test_step4_live_report_check_catches_an_order_change(step4_live):
     """Reversing each run's segment order in the sleeve table keeps every number, so the summary comparison passes,
     but the live report check fails; the comparator absorbs one unit in a last place and rejects two."""
@@ -678,6 +681,7 @@ def test_step4_live_report_check_catches_an_order_change(step4_live):
     assert _report_differences(bumped(2), want) == [line]
 
 
+@pytest.mark.xdist_group("one_line_change")
 def test_step4_regression_check_catches_a_one_line_change(monkeypatch):
     """A one-line change to a step 4 cost constant fails the summary comparison (hundreds of leaves move), and a
     single-leaf change of 1e-8 relative, above the float bound, is caught at its path."""

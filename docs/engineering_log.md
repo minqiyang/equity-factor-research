@@ -12,6 +12,31 @@ This is a living engineering log for review notes, correctness audits, bug fixes
 
 ---
 
+## 2026-12-24 - CI run time
+
+- Profile of the heaviest tests at `490d49d`: 460 s of the 684 s of the M5.5 long chain were in
+  `run_long_only_backtest`, and 262 s of these captured and checked the source provenance of frames that had not
+  changed. The capitalization-weighted book of every signal set of a segment is the same book.
+- `tests/slow_module_support.py` and `tests/m55_chain_support.py` hold the helpers. Reuse keys are the content of
+  the arguments. Local times: the long chain 308 s to 31 s, the runner v3 module 192 s to 70 s, and the M4.7 rerun
+  133 s to 40 s.
+- Same results: the digests of the seven stage files of the long chain, and the result JSON, the trial JSONL, the
+  report, and the 326 logged engine calls of the runner v3 run, are equal with and without the helpers.
+- `test_m55_confirm`, `test_m55_driver`, `test_m5_step4`, `test_m5_step4b`, and `test_m4_7_sp500_pit_rerun` no
+  longer keep all their tests on one worker, and slow tests start first.
+- GitHub assigns different CPUs to `ubuntu-latest` (`lscpu` output is now part of the CI evidence). The unchanged
+  multifactor and hardening tests took 288 s of CPU on one runner and 668 s on another. The full run took 31 minutes
+  on PR #315 and 19 minutes on the push of PR #316 with the same tests.
+- A sampling probe on the runners showed that the book trials of one runner v3 run take 103 to 194 s of CPU there and
+  46 s on an Apple M5 Mac, because label operations on the string columns of pandas 3 are slow on x86. T-SEG-7 needs
+  two such runs on one machine, so it now runs in two halves. A leak of one price that changes by 0.1% on the pre side
+  fails both halves.
+- With nine lanes, four runs took 3 min 49 s, 4 min 10 s, 5 min 58 s, and 6 min 0 s; the two slow runs had the runner
+  v3 lane on the slowest CPU. With eleven
+  lanes, two runs took 4 min 11 s and 4 min 31 s, each with one or more lanes on a slow CPU.
+- Tried and dropped: `ubuntu-24.04-arm` runners. The long serial runs were slower, and
+  `test_valid_rank_one_covariance_with_hedged_factor_exposure` got 6.8e-22 where it requires 0.0.
+
 ## 2026-12-19 - Upper bound on pandas
 
 - `pyproject.toml` now requires `pandas>=2.1,<3.1`. `uv pip compile pyproject.toml --extra dev --python-version 3.11`

@@ -18,7 +18,7 @@ The method is the point. Each choice that could flatter a result is fixed in wri
 - **Two benchmarks at once.** The tilt must beat SPY and our own copy of the index, so a win has to come from the factors.
 - **Real costs.** A dated cost schedule, a floor at the real CRSP half-spread in the test periods, and every result again at twice the cost.
 - **Every run on the record.** Failed and refused runs stay in the ledger, and Holm and Benjamini-Yekutieli corrections cover every tested variant of the trial.
-- **Built by AI agents under review.** Real-data code gets reviewers from two model families, and CI runs 4,146 tests.
+- **Built by AI agents under review.** Real-data code gets reviewers from two model families, and CI runs 4,178 tests.
 
 ## How a result is earned
 
@@ -123,7 +123,7 @@ Twelve research-safety rules, R1 to R12 in [AGENTS.md](AGENTS.md), run through e
 
 AI agents write and review most of the code under the owner's written rules, and the owner sets goals, money, and data access. Agents build and test on synthetic data. Real-data code that computes signals, returns, identity, costs, or statistics gets two reviewers from different model families, and other code gets one. Each merge lands on the exact commit that was reviewed, with every material finding fixed or ruled on by the owner.
 
-CI runs the 4,146-test suite in four parallel lanes, then checks that the tests left every tracked file unchanged. Other tests keep this repository in English, keep private paths out of it, and pin seven phrases on this page to the real scope.
+CI runs the 4,178-test suite in eleven parallel lanes, then checks that the tests left every tracked file unchanged. Other tests keep this repository in English, keep private paths out of it, and pin seven phrases on this page to the real scope.
 
 ## Run it
 

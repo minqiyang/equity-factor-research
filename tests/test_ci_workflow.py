@@ -1,7 +1,7 @@
 """CI workflow conformance: lanes, thread limits, the required gate, and data scope.
 
 Moved from the retired Track A campaign conformance suite on 2026-09-23. The lane
-partition test was added with the four-shard layout on 2026-09-28. The docs-only
+partition test was added with the first sharded layout on 2026-09-28. The docs-only
 change scope tests were added on 2026-10-11.
 """
 
@@ -21,6 +21,9 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CI_WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "ci.yml"
 CHANGE_SCOPE_SCRIPT = PROJECT_ROOT / "scripts" / "ci_change_scope.py"
+SLOW_LANES = ["m55-confirm", "m55-driver", "m5-step4", "runner-v3", "runner-v3-poison-a", "runner-v3-poison-b",
+              "m4-rerun", "multifactor", "hardening"]
+LANES = [*SLOW_LANES, "engine", "core"]      # engine and core also run in docs-only mode, without the slow tests
 SLOW_PYTESTMARK = re.compile(r"^pytestmark = (pytest\.mark\.slow|\[pytest\.mark\.slow, [^\n]+\])$", re.M)
 
 
@@ -28,6 +31,10 @@ def _lane_selections(workflow: str) -> dict[str, list[str]]:
     cases = workflow.split('case "$CI_LANE" in\n', 1)[1].split("\n          esac\n", 1)[0]
     return {lane: words.split() for lane, words
             in re.findall(r"^ +([a-z0-9-]+)\)\n +selection=\(([^)]*)\)", cases, re.M)}
+
+
+def _matrix_lanes(workflow: str) -> list[str]:
+    return re.split(r",\s+", workflow.split("        lane:\n          [", 1)[1].split("]", 1)[0])
 
 
 def _step_script(name: str) -> str:
@@ -51,14 +58,13 @@ def test_ci_runs_only_committed_synthetic_fixtures() -> None:
     assert "-n auto --dist loadgroup" in workflow
     assert "-n 2" not in workflow
     assert "--max-worker-restart=0" in workflow
-    assert "lane: [runner-v3, m4-pipelines, core, diagnostics]" in workflow
+    assert _matrix_lanes(workflow) == LANES
     assert "fail-fast: false" in workflow
-    assert "max-parallel: 4" in workflow
+    assert f"max-parallel: {len(LANES)}" in workflow
     assert "shell: bash" in workflow
     assert '"${selection[@]}"' in workflow
     assert "--ignore=tests/test_multifactor_diagnostic_mvp.py" in workflow
     assert "--ignore=tests/test_m3_10_hardening.py" in workflow
-    assert "selection=(tests/test_multifactor_diagnostic_mvp.py tests/test_m3_10_hardening.py)" in workflow
     assert "name: ci-evidence-${{ matrix.lane }}-" in workflow
     gate = workflow.split("\n  validation:\n", 1)[1]
     assert "needs: [test-lanes]" in gate
@@ -91,8 +97,7 @@ def test_ci_runs_only_committed_synthetic_fixtures() -> None:
 def test_ci_lanes_run_every_test_file_exactly_once() -> None:
     workflow = CI_WORKFLOW.read_text(encoding="utf-8")
     selections = _lane_selections(workflow)
-    matrix = workflow.split("        lane: [", 1)[1].split("]", 1)[0].split(", ")
-    assert list(selections) == matrix == ["runner-v3", "m4-pipelines", "core", "diagnostics"]
+    assert list(selections) == _matrix_lanes(workflow) == LANES
     core = selections.pop("core")
     assert core[0] == "tests" and all(word.startswith("--ignore=") for word in core[1:])
     ignored = [word.removeprefix("--ignore=") for word in core[1:]]
@@ -128,11 +133,9 @@ def test_ci_docs_only_mode_skips_only_slow_tests() -> None:
     assert "-m" not in options["addopts"].split()
 
 
-def test_ci_lanes_outside_core_hold_only_slow_modules() -> None:
+def test_ci_lanes_that_docs_only_mode_skips_hold_only_slow_modules() -> None:
     selections = _lane_selections(CI_WORKFLOW.read_text(encoding="utf-8"))
-    core = selections.pop("core")
-    assert core[0] == "tests"
-    for path in [path for selected in selections.values() for path in selected]:
+    for path in [path for lane in SLOW_LANES for path in selections[lane]]:
         assert SLOW_PYTESTMARK.search((PROJECT_ROOT / path).read_text(encoding="utf-8")), path
 
 
@@ -201,7 +204,7 @@ def test_ci_classify_step_is_docs_only_only_for_a_listed_pull_request(
         assert not calls.exists()
 
 
-@pytest.mark.parametrize("lane", ["runner-v3", "m4-pipelines", "diagnostics"])
+@pytest.mark.parametrize("lane", SLOW_LANES)
 def test_ci_docs_only_lane_of_slow_modules_passes_without_pytest(tmp_path: Path, lane: str) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -215,3 +218,26 @@ def test_ci_docs_only_lane_of_slow_modules_passes_without_pytest(tmp_path: Path,
     assert result.stdout.splitlines() == [
         f"Docs-only change: every test in the {lane} lane is marked slow, so this lane does not run pytest."
     ]
+
+
+@pytest.mark.parametrize("lane", ["engine", "core"])
+@pytest.mark.parametrize(("scope", "skips_slow"), [("docs-only", True), ("full", False)])
+def test_ci_engine_and_core_run_pytest_in_both_scopes(tmp_path: Path, lane: str, scope: str, skips_slow: bool) -> None:
+    script = _step_script("Run tests")
+    assert script.count("/usr/bin/time -v -o ") == 1
+    script = script.replace("/usr/bin/time -v -o \"$RUNNER_TEMP/ci-evidence/pytest-resource.txt\" \\\n", "")
+    (tmp_path / "ci-evidence").mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "python").write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n', encoding="utf-8")
+    (bin_dir / "python").chmod(0o755)
+    env = {"CI_LANE": lane, "CHANGE_SCOPE": scope, "RUNNER_TEMP": str(tmp_path), "PATH": f"{bin_dir}:/usr/bin:/bin"}
+
+    result = _run_bash(script, env, tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    words = result.stdout.splitlines()
+    assert words[:3] == ["-m", "pytest", "-q"]
+    assert ("not slow" in words) == skips_slow
+    assert [word for word in words if word.startswith(("tests", "--ignore="))] == _lane_selections(
+        CI_WORKFLOW.read_text(encoding="utf-8"))[lane]

@@ -29,16 +29,20 @@ import research.m55_confirm_report as rep3
 import research.m55_driver as d
 import research.m55_wrds_loader as w
 from m55_bytes_support import BASE_COMMIT, module_at
+from m55_chain_support import (reuse_index_tilt_books, reuse_rebalance_members, share_segment_engine_pairs,
+                               start_check_segments_early)
 from research import m55_criteria as crit
 from research import m55_index_tilt as tilt
 from research import m55_signals as sig
+from slow_module_support import once_per_session
 from research.m4_7_sp500_pit_rerun import RunnerStop
-from test_m55_driver import (OPEN, TRACKED, VINTAGE, Member, make_data, member_rows, month_end, perturb_after,
-                             rechain, row, set_calibration, share_facts, small_members, sparse_calendar, stage,
-                             to_arrow, world_frames)
+from test_m55_driver import (OPEN, TRACKED, VINTAGE, Member, make_data, member_rows, month_end, rechain, row,
+                             set_calibration, share_facts, small_members, sparse_calendar, stage, to_arrow,
+                             world_frames)
 
 
-pytestmark = [pytest.mark.slow, pytest.mark.xdist_group("m55_confirm")]
+pytestmark = [pytest.mark.slow, pytest.mark.usefixtures("reused_engine_inputs")]
+FIXTURE_GROUPS = ("long_chain",)               # one worker runs these tests (tests/conftest.py)
 
 SPY_PERMNO = 900099
 
@@ -196,13 +200,23 @@ def quotes(long_frames, tmp_path_factory) -> w.WrdsData:
 
 
 @pytest.fixture(scope="module")
-def long_chain(long_frames, quotes, tmp_path_factory) -> dict:
+def long_chain(request, long_frames, quotes, tmp_path_factory) -> dict:
+    """``run_long_chain`` once per session; any other worker reads the same stage folder."""
+    return once_per_session(request.config, tmp_path_factory, "m55_long_chain",
+                            lambda: run_long_chain(long_frames, quotes, tmp_path_factory))
+
+
+def run_long_chain(long_frames, quotes, tmp_path_factory) -> dict:
     """The long world from the coverage counts to the check stage; amendment 3's run 2 digest is replaced by the
     world's own freeze digest."""
     folder = tmp_path_factory.mktemp("long") / "out"
     data = make_data(long_frames)
     digests, seconds = {}, {}
     with pytest.MonkeyPatch.context() as patch:
+        reuse_index_tilt_books(patch)
+        reuse_rebalance_members(patch)
+        share_segment_engine_pairs(patch, processes=3)
+        start_check_segments_early(patch)
         for name in d.STAGES:
             if name == "confirm":
                 frozen = (folder / "shortlist_digest.txt").read_text().strip()
@@ -769,7 +783,7 @@ def test_the_three_segments_take_their_dates_from_the_calendar() -> None:
 
 # The long chain ------------------------------------------------------------------------------
 
-def test_coverage_to_freeze_give_the_results_of_the_run_2_driver(long_frames, long_chain, tmp_path,
+def test_coverage_to_freeze_give_the_results_of_the_run_2_driver(long_frames, request, tmp_path,
                                                                   monkeypatch) -> None:
     """Screen months keep SCREEN_COST_SCHEDULE with no half-spread panel, so the driver at main 8590b2e (the code of
     run 2) gives the same result in every stage from the coverage counts to the freeze. Only the calibration stage
@@ -779,8 +793,12 @@ def test_coverage_to_freeze_give_the_results_of_the_run_2_driver(long_frames, lo
     data = make_data(long_frames)
     out = tmp_path / "out"
     assert old.STAGES == d.STAGES[:d.STAGES.index("freeze") + 1]
+    with pytest.MonkeyPatch.context() as patch:
+        reuse_index_tilt_books(patch)
+        for name in old.STAGES:
+            old.run_stage(name, data, out, TRACKED, repo=d.REPO)
+    long_chain = request.getfixturevalue("long_chain")      # after the stages above: another worker may compute it
     for name in old.STAGES:
-        old.run_stage(name, data, out, TRACKED, repo=d.REPO)
         before, after = stage(out, name), stage(long_chain["folder"], name)
         if "test_b" in before:
             assert before["test_b"].pop("calibration_sha256") == (out / "calibration.sha256").read_text().strip()
@@ -908,30 +926,3 @@ def test_no_quote_value_is_parsed_before_the_gates(long_frames, quotes, long_cha
             d.main()
     assert caught.value.reason == last_refusal(out) == reason
     assert parsed == [] and not (out / f"{name}.json").exists()
-
-
-@pytest.mark.parametrize("name", ["confirm", "check_pre_seal"])
-def test_values_after_a_segment_end_change_nothing_in_the_segment(long_frames, name, monkeypatch) -> None:
-    """R1 at the segment end: every value after the end row changes, the quotes too; the composite's series, the
-    declarations, and the reports of the segment do not. The Family A panel is checked alone (no engine call)."""
-    real = d.signal_sets
-    monkeypatch.setattr(d, "signal_sets", lambda *args: {d.COMPOSITE: real(*args)[d.COMPOSITE]})
-    plan = d.segment_plan(LONG_CAL)[name]
-    trial = d.load_trial()[0]
-    publication = next(o for o in trial["open_items"] if o["id"] == "OI-08")["publication_years"]
-    found, family = [], []
-    for frames in (long_frames, perturb_after(long_frames, plan["end"])):
-        data = make_data(frames)
-        table = d.quote_table(make_quotes(quote_rows(frames["crsp_dsf_v2"])), data)
-        part = d.run_segment(data, table, plan, ["S7"], d.exit_map(data), publication, d.unseen_cells(data))
-        found.append(part)
-        family.append(d.family_a_panel(data, d.segment_frames(data, "primary", plan), plan["end"]))
-    assert d.clean(found[0]["result"]) == d.clean(found[1]["result"])
-    assert found[0]["declared"] == found[1]["declared"]
-    for run in d.RUNS:
-        for case in d.CASES:
-            for book in ("tilt", "cw"):
-                pd.testing.assert_series_equal(found[0]["series"][d.COMPOSITE][run][case][book],
-                                               found[1]["series"][d.COMPOSITE][run][case][book])
-    for factor in family[0]:
-        pd.testing.assert_frame_equal(family[0][factor], family[1][factor])

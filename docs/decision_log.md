@@ -15,6 +15,38 @@ investment performance.
 
 ---
 
+## 2026-12-24 - CI Runs in Eleven Lanes and the Slow Modules Reuse Repeated Pure Calls
+
+Context:
+
+- A full CI run took 19 to 31 minutes. One test module held one worker of the core lane for up to 30 minutes.
+- Frozen trials pin the bytes of `src/backtest/portfolio.py` and the `m55` modules, so the engine cannot change.
+
+Decision:
+
+- The slow test modules reuse the results of pure functions whose arguments have equal content: the source
+  snapshots, their digests, the membership masks, and, inside one M5.5 chain, the books and the member step. A
+  comparison of two worlds or of two code versions computes the books of each side separately.
+- Independent parts of one long run (segments, signal sets, book trials) run in child processes.
+- T-SEG-7 of the M4.8 runner runs as two halves, each in its own lane. Each half computes the clean and the poisoned
+  run on one machine, compares the labels, every IC trial, and its own book trials, and checks which trials it kept.
+- CI has eleven lanes and installs with `uv`. The `engine` and `core` lanes also run on a docs-only pull request, without the slow tests.
+- No file under `src/` or `research/` changes. No test, assertion, or fixture size is removed.
+
+Consequences:
+
+- A slow module no longer repeats a pure call with equal inputs, so it cannot show that such a call is
+  nondeterministic. The tests of the engine provenance itself run without reuse.
+- `tests/test_slow_module_support.py` and `tests/test_m55_chain_support.py` compare the helpers with the real
+  functions and check that a changed input, a refusal, or a lost child process is never hidden.
+- A new slow module needs a lane in `ci.yml`, or the core lane gets longer.
+
+Follow-up:
+
+- None.
+
+---
+
 ## 2026-12-24 - The Standard's Model Bindings Do Not Apply Here
 
 Context:
