@@ -15,7 +15,7 @@ investment performance.
 
 ---
 
-## 2026-12-24 - CI Runs in Nine Lanes and the Slow Modules Reuse Repeated Pure Calls
+## 2026-12-24 - CI Runs in Eleven Lanes and the Slow Modules Reuse Repeated Pure Calls
 
 Context:
 
@@ -28,7 +28,9 @@ Decision:
   snapshots, their digests, the membership masks, and, inside one M5.5 chain, the books and the member step. A
   comparison of two worlds or of two code versions computes the books of each side separately.
 - Independent parts of one long run (segments, signal sets, book trials) run in child processes.
-- CI has nine lanes. The `engine` and `core` lanes also run on a docs-only pull request, without the slow tests.
+- T-SEG-7 of the M4.8 runner runs as two halves, each in its own lane. Each half computes the clean and the poisoned
+  run on one machine, compares the labels, every IC trial, and its own book trials, and checks which trials it kept.
+- CI has eleven lanes and installs with `uv`. The `engine` and `core` lanes also run on a docs-only pull request, without the slow tests.
 - No file under `src/` or `research/` changes. No test, assertion, or fixture size is removed.
 
 Consequences:
