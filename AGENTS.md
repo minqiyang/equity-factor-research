@@ -16,10 +16,9 @@ to this repository.
 
 ## Authority And Scope
 
-- No repository file grants authority to push, create or update a PR, request
-  a review, merge, deploy, access private data, or take destructive action. Each
-  needs explicit user or higher-level authorization for that action and scope.
-  `AUTHORITY.md` records the owner's standing grants; agents never edit it.
+- Deployment, private-data access, and destructive action need explicit user or
+  higher-level authorization for that action and scope. `AUTHORITY.md` records
+  the owner's standing grants; agents never edit it.
 - Never direct-push or direct-merge to `main`, bypass protections, checks, or
   reviews, or use administrative override flags.
 - Preserve unrelated user changes; use a clean branch or worktree when the

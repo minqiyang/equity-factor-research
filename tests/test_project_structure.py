@@ -282,7 +282,7 @@ def test_governance_documents_define_unique_policy_owners() -> None:
         ).split()
     )
 
-    assert "No repository file grants authority to" in authority
+    assert "Deployment, private-data access, and destructive action need" in authority
     assert "explicit user or higher-level authorization" in authority
     assert "create or publish a PR" in authorization_gate
     assert "normal protected lifecycle for that same PR" in authorization_gate
