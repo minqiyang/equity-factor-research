@@ -1,6 +1,6 @@
 # Current Handoff
 
-Updated: 2026-12-24 for the CI run time after PR #316.
+Updated: 2026-12-27 for the push and merge rule after PR #317.
 
 Canonical responsibility: the latest recorded operational checkpoint, exact
 last-verified repository and PR facts, immediate blockers or owner decisions,
@@ -23,7 +23,7 @@ requirements. Standing owner grants are recorded in `AUTHORITY.md`.
 ## Latest Recorded Operational Checkpoint
 
 - Last externally verified protected baseline when this handoff was authored:
-  `45b555eb315bc043457ea2ea6a76fc7b50c3993b` (main after PR #316).
+  `047b2f6d17cd2031aab1c1e9bf91f7cef38c70c8` (main after PR #317).
 - This publication began from that baseline. Its live PR and merge state
   must be checked separately after publication.
 - Merged through PR #275: M4.0 local real-data diagnostic through M4.7 (PIT universe, registrations v1 and v2 on
@@ -57,7 +57,7 @@ requirements. Standing owner grants are recorded in `AUTHORITY.md`.
   and the confirm report module on run 4 (PR #307), and the public confirm and check report of run 4 (PR #308),
   and owner decision O-23 that closes Milestones 5 and 5.5 (PR #309), and the README redesign (PR #310), and the
   docs-only CI scope (PR #311), the README badge row and its removal (PRs #312, #313), the pandas bound (PR #315),
-  and the removal of the model binding references (PR #316).
+  the removal of the model binding references (PR #316), and the CI run time (PR #317).
 - Historical baselines: `c178d16d84a455774bcde73f21a9e3ff39ea7b2c` (CCA1 start),
   `425b7c88` (PR #200), `e76ddb4e` (PR #203), `770cfe54` (PR #260), `49eacdd4` (PR #261), `2c07ee4d` (PR #262),
   `76a0e43a` (PR #264), `de3172bc` (PR #265), `d15ef1d4` (PR #266), `45fe5adc` (PR #267), `0d87d7eb` (PR #268),
@@ -70,7 +70,7 @@ requirements. Standing owner grants are recorded in `AUTHORITY.md`.
   `0be2be30` (PR #298), `ebc97054` (PR #299), `8590b2e9` (PR #300), `45c67f98` (PR #301), `b1b05172` (PR #302),
   `54bc41f4` (PR #303), `e5ac840e` (PR #304), `d0166a5b` (PR #305), `46df45e4` (PR #306), `6b00b8d4` (PR #307),
   `e8805887` (PR #308), `8aff7746` (PR #309), `7a91950a` (PR #310), `5b38ad07` (PR #311), `80bd10e9` (PR #312),
-  `e02c66d7` (PR #313), `490d49d6` (PR #315), and `45b555eb` (PR #316).
+  `e02c66d7` (PR #313), `490d49d6` (PR #315), `45b555eb` (PR #316), and `047b2f6d` (PR #317).
 - PR #180 is merged. PR #181 is merged at `12e280d9afa2f23aa2850b13a08f7e8447c4b89e`.
   No pull request was open at the verified start of the CCA1 correction work.
 - Historical Track A 14-trial run remains REFUSED
@@ -80,7 +80,7 @@ requirements. Standing owner grants are recorded in `AUTHORITY.md`.
 
 ## Recorded Delivery Scope
 
-- Candidate branch `perf/ci-under-five-minutes` shortens the CI run. Tests, workflow, and documents only.
+- Candidate branch `chore/push-merge-authority` drops the separate push, PR, and merge authorization. Text and one test.
 
 ## Current Research Gate Summary
 

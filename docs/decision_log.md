@@ -15,6 +15,30 @@ investment performance.
 
 ---
 
+## 2026-12-27 - A Push, a PR, and a Merge Need No Separate Authorization
+
+Context:
+
+- `AGENTS.md` required explicit authorization for each push, PR, review request, and merge, while `AUTHORITY.md`
+  already covers the publication of a requested change through its normal merge.
+
+Decision:
+
+- `AGENTS.md` no longer lists push, PR, review request, and merge among the actions that need explicit
+  authorization. Deployment, private-data access, and destructive action still need it.
+
+Consequences:
+
+- Every change still reaches `main` through a pull request with passing required checks. Direct pushes, protection
+  bypass, and administrative overrides stay prohibited.
+- The review rules, R1 to R12, and the controller's external authorization gate do not change.
+
+Follow-up:
+
+- None.
+
+---
+
 ## 2026-12-24 - CI Runs in Eleven Lanes and the Slow Modules Reuse Repeated Pure Calls
 
 Context:
